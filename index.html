@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vistage</title>
+  <meta name="description" content="Remove backgrounds, erase objects and edit photos with smart tools, right in your browser. Free, private, no upload.">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cinzel@5/600.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cinzel@5/700.css">
+  <link rel="stylesheet" href="style.css">
+  <meta name="theme-color" content="#1a1520">
+</head>
+<body>
+  <!-- Icons, defined once and reused with <use href="#i-name"> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-open" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-rt-circles" viewBox="0 0 24 24"><path d="M3 10s3.2-5 9-5 9 5 9 5-3.2 5-9 5-9-5-9-5z"/><circle cx="12" cy="10" r="2.2"/><path d="M6 18.5c3.6 2 8.4 2 12 0"/></symbol>
+      <symbol id="i-compare"viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7z" fill="currentColor" fill-opacity=".45" stroke="none"/><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 1.5v21"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></symbol>
+      <symbol id="i-batch" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+      <symbol id="i-move" viewBox="0 0 24 24"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></symbol>
+      <symbol id="i-erase" viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></symbol>
+      <symbol id="i-restore" viewBox="0 0 24 24"><path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/></symbol>
+      <symbol id="i-select" viewBox="0 0 24 24"><path d="M9 9l5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="m5.1 8-2.9-.8"/><path d="M14 4.1 12 6"/><path d="m6 12-1.9 2"/></symbol>
+      <symbol id="i-wand" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></symbol>
+      <symbol id="i-rt-smooth" viewBox="0 0 24 24"><path d="M3 8c3-3 6 3 9 0s6 3 9 0"/><path d="M3 13c3-3 6 3 9 0s6 3 9 0"/><path d="M3 18c3-3 6 3 9 0s6 3 9 0"/></symbol>
+      <symbol id="i-rt-blemish" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2.5"/></symbol>
+      <symbol id="i-rt-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-rt-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+      <symbol id="i-rt-redness" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="9" cy="11" r="1.2"/><circle cx="14" cy="10" r="1.2"/><circle cx="12" cy="14.5" r="1.2"/></symbol>
+      <symbol id="i-rt-hair" viewBox="0 0 24 24"><path d="M5 20c0-7 2-13 7-16"/><path d="M10 20c0-6 2-11 6-14"/><path d="M15 20c0-5 1.5-9 5-11"/></symbol>
+      <symbol id="i-rt-clone" viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="2"/><rect x="10" y="10" width="11" height="11" rx="2"/></symbol>
+      <symbol id="i-rt-pick" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5"/></symbol>
+      <symbol id="i-rt-matte"viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/><path d="M4 4l16 16"/></symbol>
+      <symbol id="i-warp-refine" viewBox="0 0 24 24"><circle cx="8" cy="12" r="2"/><path d="M12 12h8M17 9l3 3-3 3"/></symbol>
+      <symbol id="i-warp-reshape" viewBox="0 0 24 24"><path d="M3 17c4 0 5-10 10-10 3 0 4 2 5 4"/><path d="M15 11h3.5V7.5"/></symbol>
+      <symbol id="i-warp-shift" viewBox="0 0 24 24"><path d="M16 20V6"/><path d="M13 9l3-3 3 3"/><path d="M11 13H4"/><path d="M7 10l-3 3 3 3"/></symbol>
+      <symbol id="i-warp-shrink" viewBox="0 0 24 24"><path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5"/><path d="M9 6v3H6M15 6v3h3M9 18v-3H6M15 18v-3h3"/></symbol>
+      <symbol id="i-warp-grow" viewBox="0 0 24 24"><path d="M9 9 4 4M15 9l5-5M9 15l-5 5M15 15l5 5"/><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></symbol>
+      <symbol id="i-warp-twirl" viewBox="0 0 24 24"><path d="M12 12a1.5 1.5 0 0 1 3 0 4 4 0 0 1-7 2 6 6 0 0 1 9.5-6.5A8.5 8.5 0 0 1 4 17"/></symbol>
+      <symbol id="i-warp-smooth" viewBox="0 0 24 24"><path d="M3 8l3-3 3 3 3-3 3 3 3-3 3 3"/><path d="M3 17c3-2 6-2 9 0s6 2 9 0"/></symbol>
+      <symbol id="i-warp-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+      <symbol id="i-warp-pin"viewBox="0 0 24 24"><path d="M12 22v-7"/><path d="M8 4h8l-1 6 3 3H6l3-3z"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></symbol>
+      <symbol id="i-retouch" viewBox="0 0 24 24"><circle cx="11" cy="13" r="8"/><path d="M8 11.5h.01"/><path d="M14 11.5h.01"/><path d="M8.5 15.5a3.5 3.5 0 0 0 5 0"/><path d="M20 1.5v5"/><path d="M17.5 4h5"/></symbol>
+      <symbol id="i-warp" viewBox="0 0 24 24"><path d="M3 7c4-3 6 3 9 0s5-3 9 0"/><path d="M3 12c4-3 6 3 9 0s5-3 9 0"/><path d="M3 17c4-3 6 3 9 0s5-3 9 0"/></symbol>
+      <symbol id="i-stretch" viewBox="0 0 24 24"><path d="M4 3h16M4 21h16"/><path d="M12 7v10"/><path d="m9 9.5 3-3 3 3M9 14.5l3 3 3-3"/></symbol>
+      <symbol id="i-bg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15l5-5 4 4 3-3 6 6"/><circle cx="16" cy="8" r="1.5"/></symbol>
+      <symbol id="i-adjust" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+      <symbol id="i-light" viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4"/><path d="M12 2.5a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.7c0-.8.4-1.5 1-2A6 6 0 0 0 12 2.5z"/></symbol>
+      <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.7s-6 6.6-6 11.3a6 6 0 0 0 12 0c0-4.7-6-11.3-6-11.3z"/><path d="M9 14.5a3 3 0 0 0 3 3"/></symbol>
+      <symbol id="i-shape" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+      <symbol id="i-face" viewBox="0 0 24 24"><path d="M12 3c-4 0-6.5 3-6.5 7.5 0 5 3 10.5 6.5 10.5s6.5-5.5 6.5-10.5C18.5 6 16 3 12 3z"/><path d="M9 10.5h.01M15 10.5h.01"/><path d="M10 16c1.2.8 2.8.8 4 0"/></symbol>
+      <symbol id="i-body" viewBox="0 0 24 24"><circle cx="12" cy="4" r="2"/><path d="M6 8.5h12"/><path d="M12 8.5v6"/><path d="M9 21l3-6.5 3 6.5"/><path d="M6 8.5l-1.5 6M18 8.5l1.5 6"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/></symbol>
+      <symbol id="i-detail" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/><path d="M8 11h6M11 8v6"/></symbol>
+      <symbol id="i-edge" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 3"/></symbol>
+      <symbol id="i-shadow" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M19 13a6 6 0 0 1-9 6" stroke-width="3" opacity=".5"/></symbol>
+      <symbol id="i-filters" viewBox="0 0 24 24"><circle cx="9" cy="9" r="6"/><circle cx="15" cy="9" r="6"/><circle cx="12" cy="15" r="6"/></symbol>
+      <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/></symbol>
+      <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="9" y="8" width="6" height="8" rx="1"/></symbol>
+      <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7 3 17h6z"/><path d="M15 7l6 10h-6z"/></symbol>
+      <symbol id="i-fill" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M8 8h8v8H8z" fill="currentColor" stroke="none" opacity=".5"/></symbol>
+      <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- ================= TOP BAR ================= -->
+  <header class="topbar">
+    <div class="brand"><span class="logo">✂</span><span class="brandName">Vistage</span></div>
+
+    <label class="tbtn" title="Open a photo">
+      <svg class="ico"><use href="#i-open"/></svg><span class="lbl">Open</span>
+      <input type="file" id="fileInput" accept="image/*" hidden>
+    </label>
+    <span class="divider"></span>
+    <button id="undoBtn" class="tbtn icon" title="Undo (Ctrl+Z)" disabled><svg class="ico"><use href="#i-undo"/></svg></button>
+    <button id="redoBtn" class="tbtn icon" title="Redo (Ctrl+Y)" disabled><svg class="ico"><use href="#i-redo"/></svg></button>
+
+    <div class="spacer toolSpacer"></div>
+
+    <!-- ================= TOOLS (top row) ================= -->
+    <nav class="toolbar" aria-label="Tools">
+      <button data-tool="move" title="Move and resize (V)"><svg class="ico"><use href="#i-move"/></svg><span>Move</span></button>
+      <button data-tool="restore" title="Bring back parts of the photo (R)"><svg class="ico"><use href="#i-restore"/></svg><span>Restore</span></button>
+      <button data-tool="warp" title="Refine and reshape: push pixels around (W)"><svg class="ico"><use href="#i-warp"/></svg><span>Reshape</span></button>
+      <button data-tool="retouch" title="Retouch skin: smooth, blemishes, dark circles, shine (U)"><svg class="ico"><use href="#i-retouch"/></svg><span>Retouch</span></button>
+      <button data-tool="stretch" title="Make a part longer or wider (T)"><svg class="ico"><use href="#i-stretch"/></svg><span>Stretch</span></button>
+    </nav>
+
+    <div class="spacer"></div>
+
+    <button id="presetsBtn" class="tbtn" title="Presets: save your Adjust sliders as a look and use it again">
+      <svg class="ico"><use href="#i-filters"/></svg><span class="lbl">Presets</span>
+    </button>
+    <button id="batchBtn" class="tbtn" title="Edit many photos at once">
+      <svg class="ico"><use href="#i-batch"/></svg><span class="lbl">Batch</span>
+    </button>
+    <button id="settingsBtn" class="tbtn icon" title="Settings"><svg class="ico"><use href="#i-settings"/></svg></button>
+    <button id="downloadBtn" class="tbtn primary" title="Choose file type and size, then download" disabled>
+      <svg class="ico"><use href="#i-download"/></svg><span class="lbl">Download</span>
+    </button>
+  </header>
+
+  <div class="workspace">
+    <!-- ================= TOOL RAIL ================= -->
+    <nav class="rail" aria-label="Panels">
+      <button data-panel="face" title="Face sliders: eyes, nose, mouth, face shape"><svg class="ico"><use href="#i-face"/></svg><span>Face</span></button>
+      <button data-panel="body" title="Body sliders: shoulders, arms, waist, hips, legs"><svg class="ico"><use href="#i-body"/></svg><span>Body</span></button>
+      <button data-panel="adjust" title="Light, colors, film and detail"><svg class="ico"><use href="#i-adjust"/></svg><span>Adjust</span></button>
+      <button data-panel="color" title="Change one color"><svg class="ico"><use href="#i-drop"/></svg><span>Color</span></button>
+      <button data-panel="relight" title="Relight: light direction, edge softness and shadow"><svg class="ico"><use href="#i-light"/></svg><span>Relight</span></button>
+      <button data-panel="bg" title="Background"><svg class="ico"><use href="#i-bg"/></svg><span>Background</span></button>
+      <button data-panel="shape" title="Shape"><svg class="ico"><use href="#i-shape"/></svg><span>Shape</span></button>
+      <button data-panel="text" title="Text: fonts, looks, effects, and text behind the person (X)"><svg class="ico"><use href="#i-text"/></svg><span>Text</span></button>
+    </nav>
+
+    <!-- ================= CENTER ================= -->
+    <section class="center">
+      <div class="stage" id="stage">
+        <div class="empty" id="empty">
+          <div class="emptyCard">
+            <div class="emptyIcon"><svg class="ico lg"><use href="#i-open"/></svg></div>
+            <h1>Open a photo to start</h1>
+            <p>Drop a photo here or paste one with <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+            <label class="btn primary big">Choose a photo<input type="file" id="fileInput2" accept="image/*" hidden></label>
+          </div>
+        </div>
+
+        <div class="canvasWrap" id="canvasWrap" hidden>
+          <canvas id="view"></canvas>
+          <div id="brushCursor" class="brushCursor" hidden></div>
+          <div id="sizePop" class="sizePop" hidden><div class="sizePopRing"></div><div class="sizePopLabel"></div></div>
+        </div>
+
+        <div class="zoombar" id="zoombar" hidden>
+          <button id="zoomOut" title="Zoom out (−)">−</button>
+          <button id="zoomReset" title="Fit to screen (0)">100%</button>
+          <button id="zoomIn" title="Zoom in (+)">+</button>
+        </div>
+
+        <div class="busy" id="busy" hidden>
+          <div class="busyCard">
+            <div class="spinner"></div>
+            <div id="busyText">Working…</div>
+            <div class="bar"><div id="busyBar"></div></div>
+          </div>
+        </div>
+        <div class="toast" id="toast" hidden></div>
+      </div>
+
+      <div class="viewbar" id="viewbar" hidden>
+        <!-- Options for the tool you picked -->
+        <div class="optionsbar" id="optionsbar" hidden>
+          <div class="opt" data-tools="move">
+            <span class="optTitle">Move</span>
+            <span class="sizePick"><button type="button" class="sizeBtn" title="Size (click to change)" aria-label="Size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Size</span><input type="range" min="10" max="400" data-key="t.s" data-scale="100" data-unit="%" aria-label="Size"><span class="sizePopVal"></span></span></span>
+            <span class="sizePick"><button type="button" class="sizeBtn deg" title="Rotate (click to change)" aria-label="Rotate"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Rotate</span><input type="range" min="-180" max="180" data-key="t.r" data-unit="°" aria-label="Rotate"><span class="sizePopVal"></span></span></span>
+            <button class="obtn" id="flipPos" title="Mirror the person left to right"><svg class="ico sm"><use href="#i-flip"/></svg>Flip</button>
+            <button class="obtn" id="fitPos" title="Make the person as big as fits on the page, in the middle"><svg class="ico sm"><use href="#i-fit"/></svg>Fit</button>
+            <button class="obtn" id="fillPos" title="Make the person cover the page edge to edge"><svg class="ico sm"><use href="#i-fill"/></svg>Fill</button>
+            <button class="obtn" id="centerPos" title="Put the person in the middle of the page. Arrow keys nudge (Shift: 10 px)."><svg class="ico sm"><use href="#i-center"/></svg>Center</button>
+            <button class="obtn" id="resetPos"><svg class="ico sm"><use href="#i-reset"/></svg>Reset</button>          </div>
+
+          <div class="opt" data-tools="erase restore heal">
+            <span class="optTitle" data-tools="erase">Erase</span>
+            <span class="optTitle" data-tools="restore">Restore</span>
+            <button class="obtn toggle" id="addBackBtn" data-tools="erase" title="Reverse the eraser: paint parts back into the subject">Add back</button>
+            <span class="miniSeg"><span class="segLbl">Using</span>
+              <button data-pick="brush" title="Paint by hand (S)"><svg class="ico sm"><use href="#i-restore"/></svg>Brush</button>
+              <button data-pick="select" title="Click an object and AI picks the whole thing (S)"><svg class="ico sm"><use href="#i-select"/></svg>Click to select</button>
+            </span>
+          </div>
+
+          <div class="opt" data-tools="erase restore heal" data-pick="brush">
+            <span class="segLbl">Size</span><span class="sizePick"><button type="button" class="sizeBtn" title="Brush size (click to change)" aria-label="Brush size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Brush size</span><input type="range" id="brushSize" min="4" max="200" aria-label="Brush size"><span class="sizePopVal"></span></span></span>
+          </div>
+          <div class="opt" data-tools="restore" data-pick="brush" data-outline-only="cutout">
+            <button class="obtn toggle" id="snapOn" title="On: Restore paints back to your snapshot. Off: back to the photo as you opened it">
+              <svg class="ico sm"><use href="#i-camera"/></svg>Snapshot
+            </button>
+            <button class="obtn" id="snapTake" title="Save how the photo looks right now, to paint back to later">Take snapshot</button>
+            <span class="tip" id="restoreTip">Back to: the opened photo</span>
+          </div>
+
+          <div class="opt" data-tools="erase restore" data-pick="brush">
+            <span class="segLbl">Soft edge</span><span class="sizePick"><button type="button" class="sizeBtn pct" title="How soft the brush edge is (click to change)" aria-label="Softness"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Softness</span><input type="range" id="brushSoft" min="0" max="100" data-unit="%" aria-label="Softness"><span class="sizePopVal"></span></span></span>
+            <button class="obtn toggle" id="smartBtn" title="Only paints colors similar to where you start the stroke, so edges stay clean">
+              <svg class="ico sm"><use href="#i-spark"/></svg>Smart brush
+            </button>
+            <label class="field" id="smartTolWrap">Color range <input type="range" id="smartTol" min="5" max="100" data-unit="%"><output></output></label>
+            <button class="obtn" id="resetMask" title="Undo all painting and go back to the automatic cutout"><svg class="ico sm"><use href="#i-reset"/></svg>Reset cutout</button>
+          </div>
+          <div class="opt" data-tools="erase" data-pick="brush" data-outline-only="cutout"><span class="tip">Paint over parts to remove from the cutout.</span></div>
+          <div class="opt" data-tools="erase" data-pick="brush" data-outline-only="subject"><span class="tip">Paint over parts that are not the subject. The gold shows the subject; the background stays.</span></div>
+          <div class="opt" data-tools="restore" data-pick="brush" data-outline-only="subject"><span class="tip">Paint over parts of the subject the outline missed. The gold shows the subject.</span></div>
+          <div class="opt" data-tools="heal" data-pick="brush"><span class="tip">Paint over a thing and let go: it disappears and the gap is filled in.</span></div>
+
+          <div class="opt" data-tools="erase restore heal" data-pick="select" id="selActions">
+            <span class="miniSeg touchOnly">
+              <button data-selmode="add" title="Clicks add to the selection">+ Add</button>
+              <button data-selmode="sub" title="Clicks take away from the selection (or Shift+click)">− Take away</button>
+            </span>
+            <span class="divider touchOnly"></span>
+            <button id="selRemove" class="obtn solid red" data-tools="erase" title="Remove the selected thing from the cutout (Enter)" data-label="Erase it" data-subject-label="Take out of subject">Erase it</button>
+            <button id="selKeep" class="obtn solid" data-tools="restore" title="Bring the selected thing back into the cutout (Enter)" data-label="Bring it back" data-subject-label="Add to subject">Bring it back</button>
+            <button id="selFill" class="obtn solid green" data-tools="heal" title="Make the selected thing disappear and fill in the gap (Enter)">Fill it in</button>
+            <button id="selClear" class="obtn" title="Clear the selection (Esc)">Clear</button>
+            <span class="tip">Left-click to select a thing. Right-click to take a part away.</span>
+          </div>
+
+          <div class="opt" data-tools="warp">
+            <span class="optTitle">Reshape</span>
+            <span class="divider"></span>
+            <span class="miniSeg" title="Refine for small, sharp fixes. Reshape for big, smooth changes.">
+              <button data-warp="refine"><svg class="ico sm"><use href="#i-warp-refine"/></svg>Refine</button>
+              <button data-warp="reshape"><svg class="ico sm"><use href="#i-warp-reshape"/></svg>Reshape</button>
+              <button data-warp="shift" title="Drag: pixels move to the side (Alt: other side)"><svg class="ico sm"><use href="#i-warp-shift"/></svg>Shift</button>
+            </span>
+            <span class="miniSeg" title="Hold the brush still or drag: works over time">
+              <button data-warp="shrink"><svg class="ico sm"><use href="#i-warp-shrink"/></svg>Shrink</button>
+              <button data-warp="grow"><svg class="ico sm"><use href="#i-warp-grow"/></svg>Grow</button>
+              <button data-warp="twirl" title="Hold to spin (Alt: spin the other way)"><svg class="ico sm"><use href="#i-warp-twirl"/></svg>Twirl</button>
+            </span>
+            <span class="miniSeg" title="Fix earlier reshaping">
+              <button data-warp="smooth"><svg class="ico sm"><use href="#i-warp-smooth"/></svg>Smooth</button>
+              <button data-warp="restore"><svg class="ico sm"><use href="#i-warp-restore"/></svg>Restore</button>
+            </span>
+            <span class="divider"></span>
+            <span class="sizePick"><button type="button" class="sizeBtn" title="Brush size (click to change)" aria-label="Brush size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Brush size</span><input type="range" id="warpSize" min="4" max="400" aria-label="Brush size"><span class="sizePopVal"></span></span></span>
+            <span class="sizePick"><button type="button" class="sizeBtn pct" title="Strength (click to change)" aria-label="Strength"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Strength</span><input type="range" id="warpStrength" min="5" max="100" data-unit="%" aria-label="Strength"><span class="sizePopVal"></span></span></span>
+            <span class="divider"></span>
+            <button class="obtn toggle" data-keep-bg title="Only the person moves; the background stays where it is. Nothing is cut out."><svg class="ico sm"><use href="#i-warp-pin"/></svg>Keep background still</button>
+            <span class="tip" data-warp-tip="refine">Drag to nudge small details. Edges stay sharp.</span>
+            <span class="tip" data-warp-tip="reshape">Drag to push a big area smoothly.</span>
+            <span class="tip" data-warp-tip="shift">Drag: pixels move to the left of your drag. Hold Alt for the right.</span>
+            <span class="tip" data-warp-tip="shrink">Hold or drag to pull an area in. Good for slimming.</span>
+            <span class="tip" data-warp-tip="grow">Hold or drag to make an area bigger. Good for eyes.</span>
+            <span class="tip" data-warp-tip="twirl">Hold to spin. Hold Alt to spin the other way.</span>
+            <span class="tip" data-warp-tip="smooth">Paint over lumpy reshaping to even it out.</span>
+            <span class="tip" data-warp-tip="restore">Paint to undo reshaping in one spot.</span>
+          </div>
+
+          <div class="opt" data-tools="retouch heal">
+            <span class="optTitle">Retouch</span>
+            <span class="divider"></span>
+            <span class="miniSeg iconSeg">
+              <button data-rt="smooth" title="Smooth skin"><svg class="ico sm"><use href="#i-rt-smooth"/></svg><span>Smooth</span></button>
+              <button data-rt="blemish" title="Acne &amp; scars"><svg class="ico sm"><use href="#i-rt-blemish"/></svg><span>Acne &amp; scars</span></button>
+              <button data-rt="circles" title="Dark circles under the eyes"><svg class="ico sm"><use href="#i-rt-circles"/></svg><span>Dark circles</span></button>
+            </span>
+            <span class="miniSeg iconSeg">
+              <button data-rt="brighten" title="Brighten"><svg class="ico sm"><use href="#i-rt-sun"/></svg><span>Brighten</span></button>
+              <button data-rt="darken" title="Darken"><svg class="ico sm"><use href="#i-rt-moon"/></svg><span>Darken</span></button>
+              <button data-rt="matte" title="Matte: take away shine"><svg class="ico sm"><use href="#i-rt-matte"/></svg><span>Matte</span></button>
+              <button data-rt="redness" title="Calm redness"><svg class="ico sm"><use href="#i-rt-redness"/></svg><span>Redness</span></button>
+            </span>
+            <span class="miniSeg iconSeg">
+              <button data-rt="eyes" title="Clearer, brighter eyes"><svg class="ico sm"><use href="#i-eye"/></svg><span>Eyes</span></button>
+              <button data-rt="hair" title="Hair fill"><svg class="ico sm"><use href="#i-rt-hair"/></svg><span>Hair fill</span></button>
+              <button data-rt="clone" title="Clone: copy one spot onto another"><svg class="ico sm"><use href="#i-rt-clone"/></svg><span>Clone</span></button>
+              <button data-erasemode="heal" title="Spot fix: paint over a thing (a stain, a wire, a person in the back) and it disappears; the gap is filled in (C)"><svg class="ico sm"><use href="#i-erase"/></svg><span>Spot fix</span></button>
+            </span>
+            <span class="contents" data-tools="retouch">
+            <button class="obtn toggle" id="rtPick" hidden title="Click this, then click the photo (or Alt-click the photo)"><svg class="ico sm"><use href="#i-rt-pick"/></svg><span>Pick</span></button>
+            <span class="divider"></span>
+            <span class="sizePick"><button type="button" class="sizeBtn" title="Brush size (click to change)" aria-label="Brush size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Brush size</span><input type="range" id="rtSize" min="4" max="400" aria-label="Brush size"><span class="sizePopVal"></span></span></span>
+            <span class="sizePick"><button type="button" class="sizeBtn pct" title="Strength (click to change)" aria-label="Strength"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Strength</span><input type="range" id="rtStrength" min="5" max="100" data-unit="%" aria-label="Strength"><span class="sizePopVal"></span></span></span>
+            <span class="tip" data-rt-tip="smooth">Paint over skin to smooth it. Eyes, lips and hair edges stay sharp.</span>
+            <span class="tip" data-rt-tip="blemish">Paint over a pimple, spot or scar. It blends into the skin around it.</span>
+            <span class="tip" data-rt-tip="circles">Paint under the eyes to lighten dark circles.</span>
+            <span class="tip" data-rt-tip="brighten">Paint to lighten a spot.</span>
+            <span class="tip" data-rt-tip="darken">Paint to darken a spot.</span>
+            <span class="tip" data-rt-tip="matte">Paint over shiny skin to take the shine away.</span>
+            <span class="tip" data-rt-tip="redness">Paint over red skin to calm it.</span>
+            <span class="tip" data-rt-tip="eyes">Paint over the eyes to make them clearer and brighter.</span>
+            <span class="tip" data-rt-tip="hair">Alt-click on hair, then paint over thin spots or the hairline.</span>
+            <span class="tip" data-rt-tip="clone">Alt-click the spot to copy, then paint where you want it.</span>
+            </span>
+          </div>
+
+          <div class="opt" data-tools="stretch">
+            <span class="optTitle">Stretch</span>
+            <span class="miniSeg" title="Stretch the section up and down, or side to side">
+              <button data-sdir="v">↕ Length</button>
+              <button data-sdir="h">↔ Width</button>
+            </span>
+            <label class="field">Amount <input type="range" id="stretchAmt" min="-25" max="40" step="0.5" value="0" data-unit="%"><output></output></label>
+            <span class="field" title="Fade the stretch in and out at the lines, so there is no visible bend">Smooth edges <label class="switch"><input type="checkbox" id="stretchSmooth" checked><span></span></label></span>
+            <button class="obtn" id="stretchReset" title="Put the section back to how it was"><svg class="ico sm"><use href="#i-reset"/></svg>Reset</button>
+            <span class="tip" data-sdir-tip="v">Drag the two lines around a part (like the legs), or drag the yellow part to move it. Then slide to make it longer or shorter.</span>
+            <span class="tip" data-sdir-tip="h">Drag the two lines around a part, or drag the yellow part to move it. Then slide to make it wider or narrower.</span>
+          </div>
+
+          <div class="opt" data-tools="text">
+            <span class="optTitle">Text</span>
+            <span class="tip">Click the photo to add text. Drag text to move it. Everything else is in the Text panel on the left.</span>
+          </div>
+
+          <div class="opt revertOpt" data-tools="move erase restore heal warp retouch stretch text">
+            <button class="obtn" id="toolRevert" title="Remove everything this tool did since you picked it">
+              <svg class="ico sm"><use href="#i-undo"/></svg><span id="toolRevertLbl">Revert all</span>
+            </button>
+          </div>
+        </div>
+        <span class="divider vbDivider"></span>
+        <button id="compareBtn" class="obtn iconOnly" title="Before / after: show the original next to the result" aria-label="Before / after" disabled>
+          <svg class="ico"><use href="#i-compare"/></svg>
+        </button>
+        <button id="peekBtn" class="obtn iconOnly" title="Hold to see the whole original photo" aria-label="Hold to see the original" disabled>
+          <svg class="ico"><use href="#i-eye"/></svg>
+        </button>
+        <span class="divider vbDivider"></span>
+        <button id="closePhotoBtn" class="obtn iconOnly" title="Close this photo" aria-label="Close this photo">
+          <svg class="ico"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= SIDE PANEL ================= -->
+    <aside class="panel">
+      <header class="panelHead">
+        <h2 id="panelTitle">Background</h2>
+        <button class="tbtn icon" id="panelClose" title="Close"><svg class="ico sm"><use href="#i-close"/></svg></button>
+      </header>
+
+      <!-- TEXT -->
+      <div class="pane txtPane" data-pane="text">
+        <section class="group">
+          <button class="btn primary wide" id="txtAdd" title="Put a new text in the middle">+ Add text</button>
+          <textarea id="txtInput" rows="3" placeholder="Type your text. Enter starts a new line." aria-label="Text" spellcheck="true"></textarea>
+          <div class="txtLayers" id="txtLayers"></div>
+          <div class="txtActs">
+            <button class="btn small" id="txtDup" title="Make a copy of the picked text">Duplicate</button>
+            <button class="btn small" id="txtDel" title="Delete the picked text (Delete)">Delete</button>
+          </div>
+          <p class="hint">Click the photo to add text there. Drag text to move it.</p>
+        </section>
+        <section class="group">
+          <div class="groupHead"><h3>Behind the person</h3><label class="switch" title="Put the text behind the person, in front of the background"><input type="checkbox" data-tx="behind"><span></span></label></div>
+          <p class="hint">The person stands in front of the text, like a magazine cover.</p>
+          <button class="btn small" data-fix-outline title="The text shows through the wrong parts? Paint which part is the person">Fix outline</button>
+        </section>
+        <section class="group">
+          <div class="groupHead"><h3>Looks</h3><button class="btn small" id="txtSurprise" title="A random new look. Click again for another">Surprise me</button></div>
+          <div class="txtLooks" id="txtLooks"></div>
+        </section>
+        <section class="group">
+          <h3>Font</h3>
+          <div class="seg sm" id="txtFontTabs"></div>
+          <div class="txtFonts" id="txtFonts"></div>
+          <div class="seg sm" data-txset="weight" title="How thick the letters are">
+            <button data-v="300">Light</button><button data-v="400">Regular</button><button data-v="700">Bold</button><button data-v="900">Black</button>
+          </div>
+          <div class="txtRow">
+            <div class="seg sm"><button data-txtoggle="italic" title="Slanted letters"><i>Italic</i></button><button data-txtoggle="caps" title="ALL CAPITAL LETTERS">CAPS</button></div>
+            <div class="seg sm" data-txset="align" title="Line up the lines"><button data-v="left">Left</button><button data-v="center">Middle</button><button data-v="right">Right</button></div>
+          </div>
+          <label class="slider">Size <output></output>
+            <input type="range" min="1" max="100" step="0.5" data-tx="size" data-unit="%"></label>
+          <label class="slider" title="Space between the letters">Letter spacing <output></output>
+            <input type="range" min="-15" max="100" data-tx="spacing" data-unit="%"></label>
+          <label class="slider" title="Space between the lines">Line spacing <output></output>
+            <input type="range" min="0.6" max="2.5" step="0.05" data-tx="lineH"></label>
+        </section>
+        <section class="group">
+          <h3>Color</h3>
+          <div class="seg sm" data-txset="fill">
+            <button data-v="solid">Solid</button><button data-v="gradient">Gradient</button><button data-v="metal" title="Shiny chrome or gold">Metal</button><button data-v="none" title="Only the outline">Hollow</button>
+          </div>
+          <div class="swatches" id="txtSwatches"></div>
+          <label class="row">Color <input type="color" data-tx="color"></label>
+          <label class="row" data-txshow="fill=gradient|metal">Second color <input type="color" data-tx="color2"></label>
+          <label class="slider" data-txshow="fill=gradient|metal">Direction <output></output>
+            <input type="range" min="0" max="180" data-tx="gAngle" data-unit="°"></label>
+          <p class="hint" data-txshow="fill=none">Hollow letters show only their outline. Change it under Outline.</p>
+        </section>
+        <section class="group">
+          <h3>Shape</h3>
+          <label class="slider">Rotate <output></output>
+            <input type="range" min="-180" max="180" data-tx="rotate" data-unit="°"></label>
+          <label class="slider" title="Bend the text into an arch (right) or a smile (left)">Curve <output></output>
+            <input type="range" min="-100" max="100" data-tx="curve"></label>
+          <label class="slider">Opacity <output></output>
+            <input type="range" min="5" max="100" data-tx="opacity" data-unit="%"></label>
+          <label class="slider" title="How the text mixes with the photo under it">Blend
+            <select data-tx="blend">
+              <option value="source-over">Normal</option>
+              <option value="overlay">Overlay</option>
+              <option value="soft-light">Soft light</option>
+              <option value="screen">Screen (lighten)</option>
+              <option value="multiply">Multiply (darken)</option>
+              <option value="color-dodge">Color dodge</option>
+              <option value="difference">Difference</option>
+            </select></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead"><h3>Outline</h3><label class="switch" title="Turn outline on or off"><input type="checkbox" data-tx="outline"><span></span></label></div>
+          <p class="hint">A line around the letters.</p>
+          <label class="row">Color <input type="color" data-tx="outlineColor"></label>
+          <label class="slider">Thickness <output></output>
+            <input type="range" min="1" max="30" data-tx="outlineW" data-unit="%"></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead"><h3>Shadow</h3><label class="switch" title="Turn shadow on or off"><input type="checkbox" data-tx="shadow"><span></span></label></div>
+          <p class="hint">A shadow under the letters.</p>
+          <label class="row">Color <input type="color" data-tx="shadowColor"></label>
+          <label class="slider">Strength <output></output>
+            <input type="range" min="5" max="100" data-tx="shadowOp" data-unit="%"></label>
+          <label class="slider">Softness <output></output>
+            <input type="range" min="0" max="100" data-tx="shadowBlur" data-unit="%"></label>
+          <label class="slider">Distance <output></output>
+            <input type="range" min="0" max="60" data-tx="shadowDist" data-unit="%"></label>
+          <label class="slider">Direction <output></output>
+            <input type="range" min="0" max="360" data-tx="shadowAngle" data-unit="°"></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead"><h3>Glow</h3><label class="switch" title="Turn glow on or off"><input type="checkbox" data-tx="glow"><span></span></label></div>
+          <p class="hint">Light around the letters, like neon.</p>
+          <label class="row">Color <input type="color" data-tx="glowColor"></label>
+          <label class="slider">Size <output></output>
+            <input type="range" min="5" max="100" data-tx="glowSize" data-unit="%"></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead"><h3>3D</h3><label class="switch" title="Turn 3d on or off"><input type="checkbox" data-tx="extrude"><span></span></label></div>
+          <p class="hint">Thick letters with a side, like a sign.</p>
+          <label class="row">Color <input type="color" data-tx="extrudeColor"></label>
+          <label class="slider">Depth <output></output>
+            <input type="range" min="1" max="40" data-tx="extrudeDepth" data-unit="%"></label>
+          <label class="slider">Direction <output></output>
+            <input type="range" min="0" max="360" data-tx="extrudeAngle" data-unit="°"></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead"><h3>Label</h3><label class="switch" title="Turn label on or off"><input type="checkbox" data-tx="box"><span></span></label></div>
+          <p class="hint">A box behind the text, like a subtitle or sticker.</p>
+          <label class="row">Color <input type="color" data-tx="boxColor"></label>
+          <label class="slider">Strength <output></output>
+            <input type="range" min="5" max="100" data-tx="boxOpacity" data-unit="%"></label>
+          <label class="slider">Padding <output></output>
+            <input type="range" min="0" max="120" data-tx="boxPad" data-unit="%"></label>
+          <label class="slider">Round corners <output></output>
+            <input type="range" min="0" max="100" data-tx="boxRound" data-unit="%"></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead"><h3>Glitch</h3><label class="switch" title="Turn glitch on or off"><input type="checkbox" data-tx="glitchOn"><span></span></label></div>
+          <p class="hint">Red and blue copies, like a broken screen.</p>
+          <label class="slider">Amount <output></output>
+            <input type="range" min="1" max="20" data-tx="glitch" data-unit="%"></label>
+        </section>
+      </div>
+
+      <!-- BACKGROUND -->
+      <div class="pane" data-pane="bg">
+        <section class="group">
+          <button class="btn primary wide" id="removeBgBtn">Remove background</button>
+          <p class="hint" id="removeBgHint">Shows the subject in gold first. Fix it with Erase, then cut the background away.</p>
+        </section>
+        <div class="tiles" data-set="bg.type">
+          <button data-val="original"><span class="tilePrev prev-original"></span>Original</button>
+          <button data-val="none"><span class="tilePrev prev-none"></span>None</button>
+          <button data-val="color"><span class="tilePrev prev-color"></span>Color</button>
+          <button data-val="gradient"><span class="tilePrev prev-gradient"></span>Gradient</button>
+          <button data-val="image"><span class="tilePrev prev-image"></span>Image</button>
+          <button data-val="blur"><span class="tilePrev prev-blur"></span>Blur</button>
+          <button data-val="studio"><span class="tilePrev prev-studio"></span>Studio</button>
+          <button data-val="pattern"><span class="tilePrev prev-pattern"></span>Pattern</button>
+          <button data-val="mono"><span class="tilePrev prev-mono"></span>B&amp;W</button>
+        </div>
+
+        <section class="group" data-show="bg.type=original">
+          <p class="hint">The photo's own background. Use this to edit the whole photo.</p>
+        </section>
+        <section class="group" data-show="bg.type=none">
+          <p class="hint">See-through background. Save as PNG or WebP to keep it.</p>
+        </section>
+        <section class="group" data-show="bg.type=color">
+          <h3>Color</h3>
+          <div class="swatches" id="swatches"></div>
+          <label class="row">Custom <input type="color" data-key="bg.color"></label>
+        </section>
+        <section class="group" data-show="bg.type=gradient">
+          <h3>Gradient</h3>
+          <div class="swatches" id="gradSwatches"></div>
+          <div class="row">
+            <span>Colors</span>
+            <span class="pair"><input type="color" data-key="bg.g1"><input type="color" data-key="bg.g2"></span>
+          </div>
+          <div class="seg" data-set="bg.gType">
+            <button data-val="linear">Linear</button>
+            <button data-val="radial">Radial</button>
+          </div>
+          <label class="slider" data-show="bg.gType=linear">Angle <output></output>
+            <input type="range" min="0" max="360" data-key="bg.gAngle" data-unit="°"></label>
+        </section>
+        <section class="group" data-show="bg.type=image">
+          <h3>Image</h3>
+          <div class="thumbs" id="bgThumbs"></div>
+          <label class="btn wide">Add a background image<input type="file" id="bgFile" accept="image/*" hidden></label>
+        </section>
+        <section class="group" data-show="bg.type=blur">
+          <h3>Blur</h3>
+          <label class="slider" title="How much the background is blurred">Amount <output></output>
+            <input type="range" min="1" max="40" data-key="bg.blur"></label>
+          <p class="hint">Blurs the original background, like portrait mode.</p>
+        </section>
+        <section class="group" data-show="bg.type=studio">
+          <h3>Studio</h3>
+          <div class="swatches" id="studioSwatches"></div>
+          <label class="row">Custom <input type="color" data-key="bg.studio"></label>
+          <label class="slider" title="How bright the soft light behind you is">Light <output></output>
+            <input type="range" min="0" max="100" data-key="bg.studioLight"></label>
+          <p class="hint">A plain backdrop with a soft light behind you, like a photo studio.</p>
+        </section>
+        <section class="group" data-show="bg.type=pattern">
+          <h3>Pattern</h3>
+          <div class="seg" data-set="bg.pType">
+            <button data-val="dots">Dots</button>
+            <button data-val="stripes">Stripes</button>
+            <button data-val="checks">Checks</button>
+            <button data-val="grid">Grid</button>
+          </div>
+          <div class="swatches" id="patSwatches"></div>
+          <div class="row">
+            <span>Colors</span>
+            <span class="pair"><input type="color" data-key="bg.p1"><input type="color" data-key="bg.p2"></span>
+          </div>
+          <label class="slider" title="How big the soft light spot is">Size <output></output>
+            <input type="range" min="2" max="25" data-key="bg.pSize"></label>
+        </section>
+        <section class="group" data-show="bg.type=mono">
+          <h3>Black &amp; white</h3>
+          <label class="slider" title="How much the gray background is blurred">Blur <output></output>
+            <input type="range" min="0" max="40" data-key="bg.monoBlur"></label>
+          <p class="hint">The photo's own background without color, so you stand out.</p>
+        </section>
+      </div>
+
+      <!-- ADJUST -->
+      <div class="pane" data-pane="adjust" hidden>
+        <section class="group targetGroup">
+          <div class="targetRow">
+            <span class="targetLbl">Edit</span>
+            <div class="seg sm targetSeg" data-set="adjTarget">
+              <button data-val="both" title="Moving a slider changes the whole photo: subject and background together">All<span class="tDot"></span></button>
+              <span class="segDiv"></span>
+              <button data-val="subject" title="The sliders change only the cut-out subject">Subject<span class="tDot"></span></button>
+              <button data-val="bg" title="The sliders change only the background">Background<span class="tDot"></span></button>
+            </div>
+          </div>
+        </section>
+        <section class="group fold">
+          <h3><svg class="ico sm"><use href="#i-sun"/></svg>Light</h3>
+          <p class="foldNote" data-hint="Exposure, contrast, highlights, shadows">Exposure, contrast, highlights, shadows</p>
+          <div class="subFlat">
+            <h4 class="subHead">Basics</h4>
+            <label class="slider" title="Overall light, like opening the camera more">Exposure <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.exposure"></label>
+            <label class="slider" title="Lightens or darkens the middle tones">Brightness <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.brightness"></label>
+            <label class="slider" title="Bigger gap between dark and bright parts">Contrast <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.contrast"></label>
+            <label class="slider" title="Brightens dark parts, pulls in bright parts and brings out hidden detail">Brilliance <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.brilliance"></label>
+          </div>
+          <div class="subFlat">
+            <h4 class="subHead">Tones</h4>
+            <label class="slider" title="Brings back detail in bright parts, or brightens them">Highlights <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.highlights"></label>
+            <label class="slider" title="Lifts dark parts to show detail, or darkens them">Shadows <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.shadows"></label>
+            <label class="slider" title="Sets how bright the brightest parts get">Whites <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.whites"></label>
+            <label class="slider" title="Sets how dark the darkest parts get">Blacks <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.blacks"></label>
+          </div>
+          <div class="subFlat">
+            <h4 class="subHead">Film tones</h4>
+            <label class="slider" title="Right: the darkest parts turn fully black. Left: black lifts to dark gray">Black point <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.blackPoint"></label>
+            <label class="slider" title="Dark parts sink to black fast while lit skin stays bright. For moody, low-light looks">Shadow crush <output></output>
+              <input type="range" min="0" max="100" data-key="adj.crush"></label>
+            <label class="slider" title="Like developing film longer or shorter. Push: brighter with more contrast. Pull: darker and softer">Push / Pull <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.pushPull"></label>
+            <label class="slider" title="Bright parts ease gently into white instead of clipping, like film. Keeps sunlit skin creamy">Soft highlights <output></output>
+              <input type="range" min="0" max="100" data-key="adj.rolloff"></label>
+            <label class="slider" title="Washes out the blacks for a soft, faded look">Fade <output></output>
+              <input type="range" min="0" max="100" data-key="adj.fade"></label>
+          </div>
+        </section>
+        <section class="group fold">
+          <h3><svg class="ico sm"><use href="#i-drop"/></svg>Color</h3>
+          <p class="foldNote" data-hint="Saturation, warmth, skin, tints">Saturation, warmth, skin, tints</p>
+          <div class="subFlat">
+            <h4 class="subHead">Basics</h4>
+            <label class="slider" title="Makes all colors stronger or weaker">Saturation <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.saturation"></label>
+            <label class="slider" title="Boosts dull colors more than strong ones, so skin stays natural">Vibrance <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.vibrance"></label>
+            <label class="slider" title="Right: richer, deeper colors like film. Left: thinner, lighter colors">Color density <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.density"></label>
+          </div>
+          <div class="subFlat">
+            <h4 class="subHead">Warmth &amp; skin</h4>
+            <label class="slider" title="Changes only skin tones. Right: warmer. Left: cooler">Skin color <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.skin"></label>
+            <label class="slider" title="Makes the photo warmer (yellow) or cooler (blue)">Warmth <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.warmth"></label>
+            <label class="slider" title="Shifts colors toward green or pink">Tint <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.tint"></label>
+          </div>
+          <div class="subFlat">
+            <h4 class="subHead">Color harmony</h4>
+            <label class="slider" title="Pulls every color toward one color you pick, so the whole photo shares one color family">Color harmony <output></output>
+              <input type="range" min="0" max="100" data-key="adj.harmony"></label>
+            <label class="slider" title="The color the whole photo is pulled toward">Harmony color <output></output>
+              <input type="range" class="hueBar" min="0" max="360" data-key="adj.harmonyHue" data-unit="°"></label>
+            <label class="slider" data-show="adjTarget!=bg">Match background <output></output>
+              <input type="range" min="0" max="100" data-key="adj.harmonize" data-unit="%"></label>
+          </div>
+          <div class="subFlat">
+            <h4 class="subHead">Split tint</h4>
+            <label class="slider" title="Tints only the dark parts. Pick the color with the slider below">Shadow tint <output></output>
+              <input type="range" min="0" max="100" data-key="adj.gradeSh"></label>
+            <label class="slider" title="The color used for the dark parts">Shadow tint color <output></output>
+              <input type="range" class="hueBar" min="0" max="360" data-key="adj.gradeShHue" data-unit="°"></label>
+            <label class="slider" title="Tints only the bright parts. Pick the color with the slider below">Highlight tint <output></output>
+              <input type="range" min="0" max="100" data-key="adj.gradeHi"></label>
+            <label class="slider" title="The color used for the bright parts">Highlight tint color <output></output>
+              <input type="range" class="hueBar" min="0" max="360" data-key="adj.gradeHiHue" data-unit="°"></label>
+          </div>
+        </section>
+        <section class="group fold">
+          <h3><svg class="ico sm"><use href="#i-film"/></svg>Film</h3>
+          <p class="foldNote" data-hint="Grain, halation, bloom">Grain, halation, bloom</p>
+          <label class="slider" title="A soft red-orange glow around bright parts, like real film">Halation <output></output>
+            <input type="range" min="0" max="100" data-key="adj.halation"></label>
+          <label class="slider" title="Bright parts spread a soft warm haze, like a hot summer afternoon">Bloom <output></output>
+            <input type="range" min="0" max="100" data-key="adj.bloom"></label>
+          <label class="slider" title="Adds film-like grain. Style and size are below">Grain <output></output>
+            <input type="range" min="0" max="100" data-key="adj.grain"></label>
+          <label class="slider" title="Fine to coarse">Grain size <output></output>
+            <input type="range" min="0" max="100" data-key="adj.grainSize"></label>
+          <label class="slider" title="Film: fine, mostly in the middle tones. Color film: each color grains on its own. Soft: big smooth clumps. Digital: sharp, even noise">Grain style
+            <select data-key="adj.grainType">
+              <option value="0">Film</option>
+              <option value="1">Color film</option>
+              <option value="2">Soft clumps</option>
+              <option value="3">Digital noise</option>
+            </select></label>
+        </section>
+        <section class="group fold">
+          <h3><svg class="ico sm"><use href="#i-detail"/></svg>Detail</h3>
+          <p class="foldNote" data-hint="Sharpness, structure">Sharpness, structure</p>
+          <label class="slider" title="Makes edges crisper">Sharpness <output></output>
+            <input type="range" min="0" max="100" data-key="adj.sharpness"></label>
+          <label class="slider" title="Brings out texture and fine detail. Left smooths it">Structure <output></output>
+            <input type="range" min="-100" max="100" data-key="adj.structure"></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead">
+            <h3><svg class="ico sm"><use href="#i-drop"/></svg>B&amp;W</h3>
+            <label class="switch" title="Turn the photo black and white"><input type="checkbox" data-key="adj.bw"><span></span></label>
+          </div>
+          <p class="foldNote" data-hint="Black and white: gray mix per color, tone">Black and white: gray mix per color, tone</p>
+          <div class="subFlat" data-show="adj.bw=true">
+            <h4 class="subHead">How light each color turns</h4>
+            <label class="slider" title="Makes reds lighter or darker in the gray photo"><span><i class="bwDot" style="background:#e04848"></i>Reds</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwRed"></label>
+            <label class="slider" title="Makes oranges (and skin) lighter or darker in the gray photo"><span><i class="bwDot" style="background:#ec8a3a"></i>Oranges</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwOrange"></label>
+            <label class="slider" title="Makes yellows lighter or darker in the gray photo"><span><i class="bwDot" style="background:#e8cf3e"></i>Yellows</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwYellow"></label>
+            <label class="slider" title="Makes greens lighter or darker in the gray photo"><span><i class="bwDot" style="background:#4fb85a"></i>Greens</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwGreen"></label>
+            <label class="slider" title="Makes aquas lighter or darker in the gray photo"><span><i class="bwDot" style="background:#3fc1c4"></i>Aquas</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwAqua"></label>
+            <label class="slider" title="Makes blues (and sky) lighter or darker in the gray photo"><span><i class="bwDot" style="background:#3f72d9"></i>Blues</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwBlue"></label>
+            <label class="slider" title="Makes purples lighter or darker in the gray photo"><span><i class="bwDot" style="background:#8a55d6"></i>Purples</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwPurple"></label>
+            <label class="slider" title="Makes magentas lighter or darker in the gray photo"><span><i class="bwDot" style="background:#d64fb0"></i>Magentas</span> <output></output>
+              <input type="range" min="-100" max="100" data-key="adj.bwMagenta"></label>
+          </div>
+          <div class="subFlat" data-show="adj.bw=true">
+            <h4 class="subHead">Tone</h4>
+            <label class="slider" title="Tints the gray photo, like old prints. Sepia is warm brown, selenium is cool blue">Tone strength <output></output>
+              <input type="range" min="0" max="100" data-key="adj.bwTone"></label>
+            <label class="slider" title="The color of the tint, from warm brown to cool blue">Tone color <output></output>
+              <input type="range" class="hueBar" min="0" max="360" data-key="adj.bwToneHue" data-unit="°"></label>
+          </div>
+          <p class="hint" data-show="adj.bw=true">Right makes that color lighter in the gray photo, left makes it darker. Try Blues left for a dark, dramatic sky.</p>
+        </section>
+        <button class="btn small" id="resetAdj">Reset all</button>
+      </div>
+
+      <!-- RELIGHT -->
+      <div class="pane" data-pane="relight" hidden>
+        <section class="group">
+          <h3>Light on</h3>
+          <div class="seg sm targetSeg" data-set="adjTarget">
+            <button data-val="both" title="Moving a slider changes the whole photo: subject and background together">All<span class="tDot"></span></button>
+            <span class="segDiv"></span>
+            <button data-val="subject" title="The sliders change only the cut-out subject">Subject<span class="tDot"></span></button>
+            <button data-val="bg" title="The sliders change only the background">Background<span class="tDot"></span></button>
+          </div>
+          <p class="hint" data-show="adjTarget=both">All: the background darkens with the person, so they don't look pasted in.</p>
+          <button class="btn small" data-fix-outline title="The light spills onto the wrong parts? Paint which part is the subject">Fix outline</button>
+        </section>
+        <section class="group">
+          <div class="groupHead">
+            <h3>Light</h3>
+            <button class="btn small" id="lightMove" title="Drag on the photo to set where the light comes from. Turn off to move the photo instead">Move the light</button>
+          </div>
+          <label class="slider" title="How fast the light fades away from the light spot. Far parts sink into darkness">Light falloff <output></output>
+            <input type="range" min="0" max="100" data-key="adj.relight"></label>
+          <label class="slider" title="How far the light reaches before it fades">Light size <output></output>
+            <input type="range" min="5" max="100" data-key="adj.lightSize"></label>
+          <button class="btn small" id="lightFace" title="Put the light back on the face">Light on the face</button>
+          <p class="hint">Drag on the photo to set where the light comes from. The side away from it fades into darkness.</p>
+        </section>
+        <section class="group fold">
+          <h3><svg class="ico sm"><use href="#i-edge"/></svg>Edges</h3>
+          <p class="foldNote" data-hint="Softness of the cut-out edge">Softness of the cut-out edge</p>
+          <label class="slider" title="Softens the cut-out edge so it blends in">Edge softness <output></output>
+            <input type="range" min="0" max="20" data-key="feather"></label>
+        </section>
+        <section class="group fold">
+          <div class="groupHead">
+            <h3><svg class="ico sm"><use href="#i-shadow"/></svg>Shadow</h3>
+            <label class="switch"><input type="checkbox" data-key="shadow.on"><span></span></label>
+          </div>
+          <p class="foldNote" data-hint="Drop shadow behind the subject">Drop shadow behind the subject</p>
+          <div data-show="shadow.on=true">
+            <label class="slider" title="How blurry the shadow is">Softness <output></output>
+              <input type="range" min="0" max="100" data-key="shadow.blur"></label>
+            <label class="slider" title="How far the shadow falls from the subject">Distance <output></output>
+              <input type="range" min="0" max="100" data-key="shadow.dist"></label>
+            <label class="slider" title="How dark the shadow is">Darkness <output></output>
+              <input type="range" min="0" max="100" data-key="shadow.opacity" data-scale="100" data-unit="%"></label>
+          </div>
+        </section>
+      </div>
+
+      <!-- ONE COLOR -->
+      <div class="pane" data-pane="color" hidden>
+        <section class="group">
+          <div class="groupHead">
+            <h3>Pick a color</h3>
+            <div class="ccHeadRight">
+              <button class="foldReset" id="ccReset" title="Undo every change in this panel">Reset</button>
+              <label class="switch" title="Turn the color change on or off"><input type="checkbox" data-key="cc.on"><span></span></label>
+            </div>
+          </div>
+          <div class="ccPickRow">
+            <button class="btn small" id="ccPick">Pick from photo</button>
+            <input type="color" data-key="cc.color" title="Or choose the color here">
+          </div>
+          <p class="hint" id="ccHint">Click "Pick from photo", then click a color on the photo.</p>
+          <label class="slider" title="How close a color must be to the picked one to change">Color range <output></output>
+            <input type="range" min="5" max="100" data-key="cc.range" data-unit="%"></label>
+        </section>
+        <section class="group">
+          <h3>Adjust that color</h3>
+          <div class="ccPreview" id="ccPreview" title="The color you picked, and what it turns into">
+            <div class="ccSwatch"><span id="ccBefore"></span>Before</div>
+            <span class="ccArrow">→</span>
+            <div class="ccSwatch"><span id="ccAfter"></span>After</div>
+          </div>
+          <label class="slider" title="Makes the picked color lighter or darker">Brightness <output></output>
+            <input type="range" class="ccTrack" id="ccBrightBar" min="-100" max="100" data-key="cc.bright"></label>
+          <label class="slider" title="Makes the picked color stronger or duller">Vibrance <output></output>
+            <input type="range" class="ccTrack" id="ccVibBar" min="-100" max="100" data-key="cc.vib"></label>
+          <label class="slider" title="Turns the picked color into another color">Hue <output></output>
+            <input type="range" class="ccTrack" id="ccHueBar" min="-180" max="180" data-key="cc.hue" data-unit="°"></label>
+        </section>
+        <section class="group">
+          <div class="groupHead">
+            <h3>Replace with</h3>
+            <label class="switch" title="Swap the picked color for a new one"><input type="checkbox" data-key="cc.replace"><span></span></label>
+          </div>
+          <label class="row" data-show="cc.replace=true">New color <input type="color" data-key="cc.to"></label>
+          <p class="hint" data-show="cc.replace=true">Shadows and highlights are kept. The sliders above still work on top.</p>
+        </section>
+      </div>
+
+      <!-- FACE (sliders built by app.js) -->
+      <div class="pane" data-pane="face" hidden>
+        <section class="group sculptTop">
+          <p class="hint sculptStatus" data-sculpt-status="face"></p>
+          <div class="groupHead">
+            <span class="hint" title="Only the person moves; the background stays where it is. Nothing is cut out.">Keep background still</span>
+            <label class="switch"><input type="checkbox" data-keep-bg><span></span></label>
+          </div>
+        </section>
+        <div class="sculptSliders" data-sculpt-sliders="face"></div>
+        <button class="btn small" data-sculpt-reset="face">Reset face sliders</button>
+      </div>
+
+      <!-- BODY (sliders built by app.js) -->
+      <div class="pane" data-pane="body" hidden>
+        <section class="group sculptTop">
+          <p class="hint sculptStatus" data-sculpt-status="body"></p>
+          <div class="groupHead">
+            <span class="hint" title="Only the person moves; the background stays where it is. Nothing is cut out.">Keep background still</span>
+            <label class="switch"><input type="checkbox" data-keep-bg><span></span></label>
+          </div>
+        </section>
+        <div class="sculptSliders" data-sculpt-sliders="body"></div>
+        <button class="btn small" data-sculpt-reset="body">Reset body sliders</button>
+      </div>
+
+      <!-- PAGE SHAPE -->
+      <div class="pane" data-pane="shape" hidden>
+        <section class="group">
+          <div class="crops" id="cropShapes">
+            <button data-shape="free" title="Any size: drag the corners freely"><i style="--w:20px;--h:16px;border-style:dashed"></i>Free</button>
+            <button data-shape="original" title="Same shape as the photo"><i style="--w:22px;--h:16px"></i>Original</button>
+            <button data-shape="square"><i style="--w:18px;--h:18px"></i>Square</button>
+            <button data-shape="portrait"><i style="--w:16px;--h:20px"></i>4:5</button>
+            <button data-shape="story"><i style="--w:12px;--h:21px"></i>Story</button>
+            <button data-shape="landscape"><i style="--w:24px;--h:14px"></i>16:9</button>
+            <button data-shape="passport"><i style="--w:15px;--h:19px"></i>Passport</button>
+            <button data-shape="circle"><i style="--w:18px;--h:18px;border-radius:50%"></i>Round</button>
+          </div>
+          <div class="row cropBtns">
+            <button class="btn primary small" id="cropApply" title="Crop to the box (Enter). Closing this panel crops too.">Crop</button>
+            <button class="btn small" id="cropReset" title="Bring back the whole photo">Reset</button>
+          </div>
+        </section>
+      </div>
+
+    </aside>
+  </div>
+
+  <!-- ================= DIALOGS ================= -->
+  <dialog id="presetsDlg">
+    <h2>Presets</h2>
+    <p class="hint presetsFor">Click a preset to use it. It sets the Adjust sliders for: <b id="presetsTarget">the subject</b>.</p>
+    <div id="filterList" class="filterList"></div>
+    <p class="hint" id="filterEmpty">No presets yet. Set the Adjust sliders how you like, then save them here.</p>
+    <h3>Save the current sliders</h3>
+    <div class="filterSave">
+      <input type="text" id="filterName" placeholder="Preset name" maxlength="30">
+      <button class="btn small" id="filterSaveBtn" title="Save all the Adjust sliders as a preset">Save</button>
+    </div>
+    <div class="dlgActions">
+      <button class="btn" id="presetsClose">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="batchDlg">
+    <h2>Batch</h2>
+    <p id="batchIntro">Edit many photos at once. First choose the photos, then pick which edits to copy onto them. You get one ZIP file.</p>
+    <label class="btn primary" id="batchPick">Choose photos<input type="file" id="batchFiles" accept="image/*" multiple hidden></label>
+    <div id="batchSetup" hidden>
+      <p class="hint" id="batchCount"></p>
+      <div id="batchThumbs" class="batchThumbs"></div>
+      <h3 class="batchH">Which edits should every photo get?</h3>
+      <div id="batchFeatures" class="batchFeatures"></div>
+    </div>
+    <p id="batchStatus" class="hint"></p>
+    <div class="bar"><div id="batchBar"></div></div>
+    <div class="dlgActions">
+      <button class="btn" id="batchClose">Close</button>
+      <button class="btn primary" id="batchStart" hidden>Start</button>
+    </div>
+  </dialog>
+
+  <dialog id="exportDlg">
+    <h2>Export</h2>
+    <h3>File type</h3>
+    <div class="seg" data-set="out.format">
+      <button data-val="png">PNG</button>
+      <button data-val="jpg">JPG</button>
+      <button data-val="webp">WebP</button>
+    </div>
+    <div class="row dlgRow">
+      <span>Smaller file <span class="hint">(only shrinks where you can't see it)</span></span>
+      <label class="switch"><input type="checkbox" data-key="out.small"><span></span></label>
+    </div>
+    <div data-show="out.small=false">
+      <label class="slider dlgRow" data-show="out.format!=png">Quality <output></output>
+        <input type="range" min="40" max="100" data-key="out.quality" data-scale="100" data-unit="%"></label>
+    </div>
+    <h3>Size</h3>
+    <select data-key="out.size">
+      <option value="0">Full size</option>
+      <option value="2048">Max 2048 px</option>
+      <option value="1080">Max 1080 px</option>
+      <option value="512">Max 512 px</option>
+      <option value="-1">Custom size…</option>
+    </select>
+    <div class="row dlgRow sizeRow" data-show="out.size=-1">
+      <label>Width <input type="number" id="outW" min="1" max="8192" step="1"></label>
+      <span>×</span>
+      <label>Height <input type="number" id="outH" min="1" max="8192" step="1"></label>
+      <span class="hint">px</span>
+    </div>
+    <p class="hint" id="exportInfo"></p>
+    <div class="dlgActions">
+      <button class="btn" id="exportClose">Cancel</button>
+      <button class="btn primary" id="downloadBtn2" disabled><svg class="ico"><use href="#i-download"/></svg>Download</button>
+    </div>
+  </dialog>
+
+  <dialog id="settingsDlg">
+    <h2>Settings</h2>
+    <h3>Background-removal model</h3>
+    <select id="aiQuality">
+      <option value="auto">Automatic</option>
+      <option value="fast">Fast (smaller download, ~44 MB)</option>
+      <option value="best">Best (bigger download, ~176 MB)</option>
+    </select>
+    <p class="hint" id="aiInfo"></p>
+    <button class="btn wide" id="rerunAI">Run the tool again on this photo</button>
+    <h3>Keyboard shortcuts</h3>
+    <ul class="keys">
+      <li><kbd>V</kbd> Move · <kbd>E</kbd> Erase · <kbd>C</kbd> Spot fix · <kbd>R</kbd> Restore · <kbd>W</kbd> Reshape · <kbd>U</kbd> Retouch</li>
+      <li><kbd>S</kbd> Switch between brush and click to select · <kbd>Enter</kbd> Apply the selection · <kbd>Esc</kbd> Clear it</li>
+      <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> Undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> Redo</li>
+      <li>Right-click (or press and hold on a phone), then slide left/right: brush size</li>
+      <li><kbd>[</kbd> <kbd>]</kbd> Brush size ·<kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> Zoom</li>
+      <li>Hold <kbd>Space</kbd> and drag to move around when zoomed in</li>
+    </ul>
+    <div class="dlgActions"><button class="btn" id="settingsClose">Close</button></div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
