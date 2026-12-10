@@ -51,7 +51,8 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
   position: relative; z-index: 3;
 }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 700; font-size: 21px; letter-spacing: .06em; color: var(--gold); margin-right: 10px; white-space: nowrap; }
-.logo { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #3a2330, #1d1520); border: 2px solid var(--gold); color: var(--gold); font-size: 15px; box-shadow: 0 0 10px rgba(217, 178, 106, .25); }
+.logo { display: block; width: 30px; height: 30px; flex: none; }
+.brandName { position: relative; top: 2px; } /* caps have no descenders: nudge so letters sit on the icon's middle */
 .divider { width: 1px; height: 22px; background: var(--line); margin: 0 4px; flex: none; }
 .spacer { flex: 1; }
 
