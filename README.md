@@ -6,7 +6,7 @@ A free AI background remover that runs entirely in the browser. Photos never lea
 
 1. Sign in at github.com and click **New repository**. Name it `vistage`, choose **Public**, then click **Create repository**.
 2. On the new repository page, click **uploading an existing file**.
-3. Drag in these 7 files: `index.html`, `style.css`, `app.js`, `worker.js`, `sam-worker.js`, `inpaint-worker.js`, `sw.js`. (Optional: `README.md`.) Click **Commit changes**.
+3. Drag in these 13 files: `index.html`, `style.css`, `app.js`, `worker.js`, `sam-worker.js`, `inpaint-worker.js`, `sw.js`, `manifest.webmanifest`, `icon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`. (Optional: `README.md`.) Click **Commit changes**.
 4. Go to **Settings → Pages**. Under "Branch", pick **main** and **/ (root)**, then click **Save**.
 5. Wait about a minute, then refresh that page. Your link appears at the top:
    `https://YOUR-USERNAME.github.io/vistage/`
@@ -32,6 +32,8 @@ Then open http://localhost:8000.
 | `sam-worker.js` | Runs the "Select" AI (SlimSAM, Apache 2.0 license) for click-to-select |
 | `inpaint-worker.js` | Runs the "Correct" AI (MI-GAN, MIT license) that fills in removed objects |
 | `sw.js` | Makes the app work offline after the first visit |
+| `icon.svg`, `favicon.ico`, `icon-*.png`, `apple-touch-icon.png` | The app icon (browser tab and home screen) |
+| `manifest.webmanifest` | Lets phones install Vistage with its icon |
 
 ## License note
 
