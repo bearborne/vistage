@@ -62,7 +62,7 @@ const defaultSettings = () => ({
 const state = {
   doc: null,
   s: defaultSettings(),
-  tool: 'move',
+  tool: 'view', // 'view' = neutral: drag pans and pinch zooms the view; the photo only moves once Move is picked
   compare: false,
   comparePos: 0.5,
   peek: false, // true while the "hold to see the original" button is held
@@ -2382,6 +2382,7 @@ async function openFile(file) {
     const doc = await makeDoc(file, false);
     state.rasterUndo = null; // a new photo: Undo can't go back to the one before // the background stays until you press "Remove background"
     state.doc = doc;
+    state.tool = 'view'; // a new photo opens in the neutral view, not with Move picked
     state.outline = hasCutout(doc) ? 'cutout' : 'subject'; // Erase / Restore: the outline while the background is there
     state.s.t = defaultTransform();
     Object.assign(state.retouch, { picking: false, hair: null, src: null, off: null }); // picks belong to the old photo
@@ -3005,7 +3006,7 @@ function setupPanel() {
       const was = state.panel;
       state.panel = state.panel === b.dataset.panel ? null : b.dataset.panel;
       if (state.panel === 'text') { openTextPanel(); return; }
-      if (was === 'text' && state.tool === 'text') state.tool = 'move';
+      if (was === 'text' && state.tool === 'text') state.tool = 'view';
       // Relight: dragging on the photo moves the light while its panel is open
       if (state.panel === 'relight') state.lightPlacing = true;
       if (state.panel === 'shape') { state.cropShape = 'free'; state.cropBox = null; }
@@ -3014,7 +3015,7 @@ function setupPanel() {
       requestAnimationFrame(applyViewZoom);
     });
   }
-  $('#panelClose').addEventListener('click', () => { if (state.panel === 'text' && state.tool === 'text') state.tool = 'move'; state.panel = null; syncUI(); requestRender(); });
+  $('#panelClose').addEventListener('click', () => { if (state.panel === 'text' && state.tool === 'text') state.tool = 'view'; state.panel = null; syncUI(); requestRender(); });
   // Relight
   $('#lightMove').addEventListener('click', () => { state.lightPlacing = !state.lightPlacing; syncUI(); requestRender(); });
   $('#lightFace').addEventListener('click', () => {
@@ -5095,6 +5096,20 @@ function setupPointer() {
     if (e.code === 'Space') { spaceHeld = false; view.classList.remove('panning'); }
   });
 
+  // Touch on the editor never drags the page: only the editor's own gestures act.
+  // (Lists and panels with their own scrollbars still scroll normally.)
+  $('.stage').addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (!e.cancelable) return;
+    for (let el = e.target; el && el !== document.body; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if ((/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight) ||
+          (/(auto|scroll)/.test(cs.overflowX) && el.scrollWidth > el.clientWidth)) return;
+    }
+    e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault()); // iOS page pinch-zoom
+
   // Moving around also works on the grey area around the photo.
   $('#canvasWrap').addEventListener('pointerdown', (e) => {
     if (e.target !== $('#canvasWrap') || vz.z === 1) return;
@@ -5195,7 +5210,9 @@ function setupPointer() {
       } else addText(clamp(p.x / view.width, 0, 1), clamp(p.y / view.height, 0, 1));
       return;
     }
-    if (state.tool === 'move') {
+    if (state.tool === 'view') {
+      gesture = { type: 'pan', lastX: e.clientX, lastY: e.clientY };
+    } else if (state.tool === 'move') {
       gesture = { type: 'move', last: p };
     } else if (isSelecting()) {
       // A click adds a point when the finger/mouse is lifted (so a pinch doesn't add one).
@@ -5394,7 +5411,7 @@ function setupPointer() {
   view.addEventListener('wheel', (e) => {
     if (!state.doc || state.compare) return;
     e.preventDefault();
-    if (e.altKey && state.tool !== 'move') {
+    if (e.altKey && state.tool !== 'move' && state.tool !== 'view') {
       setBrushSize(curBrushSize() * Math.exp(-e.deltaY * 0.002));
       updateBrushCursor(e);
     } else if (state.tool !== 'move' || e.ctrlKey) {
