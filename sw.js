@@ -1,7 +1,7 @@
 // Offline support. The app's own files: try the internet first (so updates show up),
 // fall back to the saved copy. Libraries from the CDN: use the saved copy first.
 // (The AI model itself is saved by the AI library in its own cache.)
-const CACHE = 'vistage-v44';
+const CACHE = 'vistage-v45';
 const APP_FILES = ['./', './index.html', './style.css', './app.js', './worker.js', './sam-worker.js', './inpaint-worker.js', './icon.svg', './favicon.svg', './favicon.ico', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

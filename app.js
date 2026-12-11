@@ -2302,7 +2302,7 @@ function undo() {
     selectionChanged();
     return;
   }
-  if (history.index <= 0) return;
+  if (history.index <= 0) return unrasterize();
   history.index--;
   restoreSnapshot(history.stack[history.index]);
   updateHistoryButtons();
@@ -2319,7 +2319,7 @@ function redo() {
   updateHistoryButtons();
 }
 function updateHistoryButtons() {
-  $('#undoBtn').disabled = history.index <= 0 && !selCanUndo();
+  $('#undoBtn').disabled = history.index <= 0 && !selCanUndo() && !state.rasterUndo;
   $('#redoBtn').disabled = history.index >= history.stack.length - 1 && !selCanRedo();
   $('#toolRevert').disabled = !toolRevertTarget() && !(state.tool === 'stretch' && state.stretch.amount);
 }
@@ -2379,7 +2379,8 @@ async function openFile(file) {
   try {
     showBusy('Opening the photo…');
     await nextFrame();
-    const doc = await makeDoc(file, false); // the background stays until you press "Remove background"
+    const doc = await makeDoc(file, false);
+    state.rasterUndo = null; // a new photo: Undo can't go back to the one before // the background stays until you press "Remove background"
     state.doc = doc;
     state.outline = hasCutout(doc) ? 'cutout' : 'subject'; // Erase / Restore: the outline while the background is there
     state.s.t = defaultTransform();
@@ -2415,6 +2416,7 @@ async function openFile(file) {
     $('#zoombar').hidden = false;
     $('#downloadBtn2').disabled = false;
     $('#compareBtn').disabled = false;
+    $('#rasterizeBtn').disabled = false;
     $('#peekBtn').disabled = false;
     $('#downloadBtn').disabled = false;
     syncUI();
@@ -2430,6 +2432,77 @@ async function openFile(file) {
 }
 
 // Close the photo and go back to the "Open a photo" screen. Asks first if you edited it.
+// Rasterize: every edit (background, text, crop, shadow, sliders…) is set into the pixels,
+// and that becomes the photo, with all settings back at the start. Undo brings back the old photo.
+async function rasterize() {
+  const old = state.doc;
+  if (!old || state.rasterizing) return;
+  state.rasterizing = true;
+  try {
+    showBusy('Setting everything in…');
+    await nextFrame();
+    flushSubject();
+    const [ow, oh] = outSize(old, state.s);
+    const c = makeCanvas(ow, oh);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    render(ctx, old, state.s, ow, oh, { final: true });
+    const blob = await toBlobAsync(c, 'image/png');
+    if (!blob) throw new Error('Could not rasterize the photo.');
+    const doc = await makeDoc(new File([blob], `${old.name}.png`, { type: 'image/png' }), false);
+    doc.name = old.name;
+    state.rasterUndo = { doc: old, s: clone(state.s), stack: history.stack, index: history.index, outline: state.outline };
+    const out = state.s.out;
+    state.s = defaultSettings();
+    state.s.out = out;
+    state.doc = doc;
+    state.outline = hasCutout(doc) ? 'cutout' : 'subject';
+    Object.assign(state.retouch, { picking: false, hair: null, src: null, off: null });
+    state.textSel = -1;
+    state.cropBox = null;
+    state.picking = false;
+    state.compare = false;
+    state.sel = null;
+    stretchReset(true);
+    resetViewZoom();
+    buildSubject(doc, state.s, null, true);
+    history.stack = [];
+    history.index = -1;
+    pushHistory();
+    syncUI();
+    requestRender();
+    sculptRefresh();
+    toast('Rasterized: all edits are now part of the photo. Undo brings them back.');
+  } catch (err) {
+    console.error(err);
+    toast(err.message || 'Something went wrong.', true);
+  } finally {
+    state.rasterizing = false;
+    hideBusy();
+  }
+}
+// Undo right after Rasterize: the photo and all its edits come back as they were.
+function unrasterize() {
+  const r = state.rasterUndo;
+  if (!r) return;
+    state.rasterUndo = null;
+  state.doc = r.doc;
+  state.s = r.s;
+  state.outline = r.outline;
+  history.stack = r.stack;
+  history.index = r.index;
+  state.textSel = -1;
+  state.cropBox = null;
+  state.sel = null;
+  stretchReset(true);
+  resetViewZoom();
+  buildSubject(r.doc, state.s, null, true);
+  updateHistoryButtons();
+  syncUI();
+  requestRender();
+  sculptRefresh();
+}
+
 function closePhoto() {
   if (!state.doc) return;
   if (history.index > 0 && !confirm('Close this photo? Edits you have not downloaded will be lost.')) return;
@@ -2445,6 +2518,8 @@ function closePhoto() {
   $('#zoombar').hidden = true;
   $('#downloadBtn2').disabled = true;
   $('#compareBtn').disabled = true;
+  $('#rasterizeBtn').disabled = true;
+  state.rasterUndo = null;
   $('#peekBtn').disabled = true;
   state.peek = false;
   $('#downloadBtn').disabled = true;
@@ -6300,6 +6375,7 @@ function sculptPickAt(ip) {
 $('#undoBtn').addEventListener('click', undo);
 $('#redoBtn').addEventListener('click', redo);
 $('#closePhotoBtn').addEventListener('click', closePhoto);
+$('#rasterizeBtn').addEventListener('click', rasterize);
 $('#compareBtn').addEventListener('click', () => {
   state.compare = !state.compare;
   syncUI();
