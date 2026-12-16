@@ -6345,7 +6345,8 @@ async function findFacePoints(doc) {
 // The person mask is your cutout if you made one; if not, the background AI finds the person
 // without cutting the photo out. It is only used to move the person while the background stays. Where the person gets smaller, the
 // fill AI's "background without the person" (the plate) shows through.
-const keepBg = { on: localStorage.getItem('keepBgOn') === '1', busy: null }; // off unless you switched it on
+// Off on phones: they don't have the memory for the person finder and the fill AI together.
+const keepBg = { on: !PHONE && localStorage.getItem('keepBgOn') === '1', busy: null }; // off unless you switched it on
 
 // The person mask for the photo as it is now, and the plate; null if not made yet.
 function keepFor(doc) {
@@ -7014,6 +7015,7 @@ function setupSculpt() {
   }
   // "Keep background still": a switch in Face and Body, a button in Reshape (all the same setting)
   for (const el of $$('[data-keep-bg]')) {
+    if (PHONE) { (el.closest('.groupHead') || el).hidden = true; continue; } // not offered on phones
     el.addEventListener(el.type === 'checkbox' ? 'change' : 'click', () => {
       if (!state.doc) { keepSyncUI(); return toast('Open a photo first.', true); }
       setKeepBg(el.type === 'checkbox' ? el.checked : !keepBg.on);
