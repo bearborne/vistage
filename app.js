@@ -217,7 +217,7 @@ const ai = {
     this.pending.clear();
     for (const k of Object.keys(modelFiles)) delete modelFiles[k];
     setAiStatus('Model: loading…');
-    this.worker = new Worker('worker.js?v=59', { type: 'module' }); // ?v: never an old cached worker with a new page
+    this.worker = new Worker('worker.js?v=61', { type: 'module' }); // ?v: never an old cached worker with a new page
     this.ready = new Promise((resolve, reject) => {
       this.worker.onmessage = (e) => {
         const m = e.data;
@@ -228,6 +228,9 @@ const ai = {
           resolve();
         } else if (m.type === 'load-error') {
           setAiStatus('Model: failed', 'err');
+          // start fresh next time (a failed load used to stay failed until the app was reopened)
+          if (this.worker) this.worker.terminate();
+          this.worker = null;
           reject(new Error(m.message));
         } else if (m.type === 'result' || m.type === 'error') {
           const p = this.pending.get(m.id);
@@ -239,6 +242,8 @@ const ai = {
       };
       this.worker.onerror = (e) => {
         setAiStatus('Model: failed', 'err');
+        if (this.worker) this.worker.terminate();
+        this.worker = null;
         const err = new Error('The background tool could not start: ' + (e.message || 'check your internet connection.'));
         for (const p of this.pending.values()) p.reject(err);
         this.pending.clear();
@@ -2607,8 +2612,19 @@ function onSettingChanged(key) {
   else if ((key.startsWith('adj') || key.startsWith('cc')) && state.sliding && state.doc) requestPreview();
   else if (key.startsWith('adj') || key.startsWith('cc')) requestSubject(null, false);
   else if (key.startsWith('bg') && state.s.adj.harmonize > 0) requestSubject(null, false);
-  syncUI();
+  // While a slider is dragged, the whole panel only needs catching up a few times a second
+  // (the dragged slider shows its own number at once); letting go syncs everything.
+  if (state.sliding) syncUISoon(); else syncUI();
   requestRender();
+}
+let syncUITimer = 0;
+function syncUISoon() {
+  if (!syncUITimer) syncUITimer = setTimeout(() => { syncUITimer = 0; syncUI(); }, 150);
+}
+// Run fn at most every `ms` while something keeps asking (the last ask always runs).
+function throttled(fn, ms = 150) {
+  let timer = 0;
+  return () => { if (!timer) timer = setTimeout(() => { timer = 0; fn(); }, ms); };
 }
 function changeSetting(fn, key) {
   fn();
@@ -2930,8 +2946,10 @@ document.addEventListener('click', (e) => {
     }
   }, keys[0]);
 }, true);
-document.addEventListener('input', (e) => { if (e.target.closest('.group.fold')) updateFoldNotes(); });
-document.addEventListener('input', (e) => { if (e.target.closest('[data-pane="color"]')) updateCcLook(); });
+const foldNotesSoon = throttled(() => updateFoldNotes());
+const ccLookSoon = throttled(() => updateCcLook(), 50);
+document.addEventListener('input', (e) => { if (e.target.closest('.group.fold')) foldNotesSoon(); });
+document.addEventListener('input', (e) => { if (e.target.closest('[data-pane="color"]')) ccLookSoon(); });
 // A switch in a foldable section's title: on opens the section, off folds it back up.
 document.addEventListener('change', (e) => {
   const el = e.target;
@@ -3047,8 +3065,8 @@ function setupTouchSliders() {
     // only the tool sliders: sliders in the side panels stay the browser's, so panels still scroll
     return holder(t)?.querySelector('input[type="range"]') || null;
   };
-  const valueAt = (el, x) => {
-    const r = el.getBoundingClientRect(), min = +el.min || 0, max = el.max === '' ? 100 : +el.max;
+  const valueAt = (el, x, rect) => {
+    const r = rect || el.getBoundingClientRect(), min = +el.min || 0, max = el.max === '' ? 100 : +el.max;
     const step = el.step === 'any' ? 0 : +el.step || 1;
     const t = clamp((x - r.left - 6) / Math.max(1, r.width - 12), 0, 1); // knob middle is 6px in
     let v = min + t * (max - min);
@@ -3063,7 +3081,7 @@ function setupTouchSliders() {
     showSizePop(d.ring, `Brush size ${curBrushSize()} px`);
   };
   const setVal = (d, x) => {
-    const v = valueAt(d.el, x);
+    const v = valueAt(d.el, x, d.rect);
     if (+d.el.value === v) return;
     d.el.value = v;
     d.el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3088,7 +3106,7 @@ function setupTouchSliders() {
     // a mouse on the bar itself: the browser drags it; we only show the circle
     const own = e.pointerType !== 'mouse' || e.target !== el;
     if (!own && !sizeIds.has(el.id)) return;
-    drag = { el, id: e.pointerId, own, ring: ringFor(el, e) };
+    drag = { el, id: e.pointerId, own, ring: ringFor(el, e), rect: el.getBoundingClientRect() };
     if (own) {
       e.preventDefault();
       try { (holder(e.target) || el).setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
@@ -3167,6 +3185,7 @@ function setupPanel() {
         state.sliding = true;
         if (state.doc) state.doc.prev = null; // fresh small copy (the photo or cutout may have changed)
       }
+      if (el.type === 'range') updateOutput(el);
       read();
     });
     el.addEventListener('change', () => { state.sliding = false; read(); pushHistory(); });
@@ -5259,7 +5278,8 @@ function applyViewZoom() {
   vz.tx = clamp(vz.tx, -mx, mx);
   vz.ty = clamp(vz.ty, -my, my);
   view.style.transform = vz.z === 1 && !vz.tx && !vz.ty ? '' : `translate(${vz.tx}px, ${vz.ty}px) scale(${vz.z})`;
-  $('#zoomReset').textContent = `${Math.round(vz.z * 100)}%`;
+  const pct = `${Math.round(vz.z * 100)}%`, zr = $('#zoomReset');
+  if (zr.textContent !== pct) zr.textContent = pct;
 }
 // Zoom so the point under (clientX, clientY) stays in place.
 function zoomAt(clientX, clientY, newZ) {
@@ -5274,6 +5294,33 @@ function zoomAt(clientX, clientY, newZ) {
   vz.z = newZ;
   if (newZ === 1) vz.tx = vz.ty = 0;
   applyViewZoom();
+}
+// Two-finger zoom, once per screen frame. Fingers held still still jitter by a pixel or two,
+// and at high zoom that tiny jitter moved the photo a lot. So small changes are ignored, bigger
+// ones are followed smoothly (fast moves almost at once), and the photo sits on whole pixels.
+function viewPinchFrame(g) {
+  g.raf = requestAnimationFrame(() => {
+    g.raf = 0;
+    if (gesture !== g || pointers.size !== 2) return;
+    const raw = pinchInfo(), st = g.start;
+    const sm = (g.sm ||= { d: st.d, cx: st.cx, cy: st.cy });
+    let moving = false;
+    for (const [k, dead] of [['d', 3], ['cx', 2], ['cy', 2]]) {
+      const delta = raw[k] - sm[k], a = Math.abs(delta);
+      if (a <= dead) continue;
+      sm[k] += delta * clamp((a - dead) / 10, 0.3, 1);
+      moving = true;
+    }
+    if (!moving) return;
+    // the photo point that was under the fingers' middle at the start stays under it
+    const qx = (st.cx - g.bx - g.tx0) / g.z0, qy = (st.cy - g.by - g.ty0) / g.z0;
+    const z = Math.round(clamp((g.z0 * sm.d) / Math.max(1, st.d), 1, 16) * 1000) / 1000;
+    vz.z = z;
+    vz.tx = Math.round(sm.cx - g.bx - z * qx);
+    vz.ty = Math.round(sm.cy - g.by - z * qy);
+    applyViewZoom();
+    viewPinchFrame(g); // keep easing toward the fingers until they are reached
+  });
 }
 function zoomBy(factor) {
   const r = $('#canvasWrap').getBoundingClientRect();
@@ -5514,19 +5561,7 @@ function setupPointer() {
     if (gesture.type === 'viewpinch') {
       if (pointers.size !== 2 || gesture.raf) return;
       // Both fingers send moves: draw once per screen frame, with the latest finger spots.
-      const g = gesture;
-      g.raf = requestAnimationFrame(() => {
-        g.raf = 0;
-        if (gesture !== g || pointers.size !== 2) return;
-        const cur = pinchInfo(), st = g.start;
-        // the photo point that was under the fingers' middle at the start stays under it
-        const qx = (st.cx - g.bx - g.tx0) / g.z0, qy = (st.cy - g.by - g.ty0) / g.z0;
-        const z = clamp((g.z0 * cur.d) / Math.max(1, st.d), 1, 16);
-        vz.z = z;
-        vz.tx = cur.cx - g.bx - z * qx;
-        vz.ty = cur.cy - g.by - z * qy;
-        applyViewZoom();
-      });
+      viewPinchFrame(gesture);
       return;
     }
     const p = toCanvasPoint(e);
@@ -6252,7 +6287,18 @@ function keepPrepare() {
     if (keepBg.job !== job) return;
     showBusy(hasCutout ? 'Getting ready to keep the background still…' : 'Finding the person, so the background can stay still…');
     await nextFrame();
-    const person = hasCutout ? doc.mask : await ai.run({ data: photo, width: W, height: H });
+    let person = hasCutout ? doc.mask : null;
+    if (!person) {
+      try {
+        person = await ai.run({ data: photo, width: W, height: H });
+      } catch (err) {
+        // The background AI couldn't load (on phones, often after the Face / Body finders took the
+        // memory). The hair and skin finder can also find the person, a little less exactly.
+        console.warn('Background AI failed; finding the person with the hair finder instead.', err);
+        if (keepBg.job !== job) return;
+        person = await personFromSegmenter(doc);
+      }
+    }
     if (keepBg.job !== job) return;
     showBusy('Filling in behind the person (only the first time)…');
     const plate = await makeBgPlate(W, H, photo, person);
@@ -6283,6 +6329,33 @@ function keepPrepare() {
   })();
   work.catch(() => {}); // a late failure after Cancel / time limit is not an error any more
   return keepBg.busy;
+}
+
+// The person (everything that isn't background), from the hair / skin / clothes finder: 0..255, W x H.
+async function personFromSegmenter(doc) {
+  const W = doc.W, H = doc.H, k = Math.min(1, 1024 / Math.max(W, H));
+  const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+  const cv = makeCanvas(w, h);
+  cv.getContext('2d').drawImage(doc.orig, 0, 0, w, h);
+  const seg = await mp.get('hair');
+  let small = null;
+  seg.segment(cv, (res) => {
+    const m = res.categoryMask;
+    if (!m) return;
+    const cat = m.getAsUint8Array(), mw = m.width, mh = m.height;
+    small = new ImageData(mw, mh);
+    for (let i = 0; i < mw * mh; i++) small.data[i * 4 + 3] = cat[i] ? 255 : 0; // 0 = background
+  });
+  if (!small) throw new Error("Couldn't find the person in this photo.");
+  // smooth it up to the photo's size
+  const sc = makeCanvas(small.width, small.height);
+  sc.getContext('2d').putImageData(small, 0, 0);
+  const big = makeCanvas(W, H), bctx = big.getContext('2d');
+  bctx.imageSmoothingQuality = 'high';
+  bctx.drawImage(sc, 0, 0, W, H);
+  const px = bctx.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) out[i] = px[i * 4 + 3];
+  return out;
 }
 
 function setKeepBg(on) {
@@ -6353,6 +6426,7 @@ async function sculptPrepare(kind) {
   let again = false;
   try {
     await nextFrame();
+    await new Promise((r) => setTimeout(r, 0)); // after the frame is painted: the spinner shows first
     const pts = kind === 'face' ? await detectFace(doc) : await detectBody(doc);
     if (state.doc !== doc || doc.origData !== photo) again = true; // the photo changed meanwhile
     else {
@@ -6408,6 +6482,30 @@ function sculptApply() {
   const kp = s.keep ? s.keep.person : null, kplate = s.keep ? s.keep.plate : null;
   if (kp && !O.person) O.person = kp.slice();
   const Wm = W - 1, Hm = s.H - 1;
+  // While a slider is being dragged (and the background isn't kept still), each pixel takes the
+  // nearest source pixel in one copy: several times faster, so the slider keeps up. Letting go
+  // redraws with the smooth (blended) version.
+  if (sculpt.dragging && !kp) {
+    const sp32 = new Uint32Array(sp.buffer, sp.byteOffset, sp.length >> 2);
+    const op32 = new Uint32Array(op.buffer, op.byteOffset, op.length >> 2);
+    for (let y = y0; y < y1; y++) {
+      const gyf = (y - y0) / G, gyi = Math.floor(gyf), fy = gyf - gyi;
+      for (let x = x0; x < x1; x++) {
+        const gxf = (x - x0) / G, gxi = Math.floor(gxf), fx = gxf - gxi;
+        const a = (gyi * gw + gxi) * 2, b = a + 2, c = a + gw * 2, d = c + 2;
+        const dx = (F[a] * (1 - fx) + F[b] * fx) * (1 - fy) + (F[c] * (1 - fx) + F[d] * fx) * fy;
+        const dy = (F[a + 1] * (1 - fx) + F[b + 1] * fx) * (1 - fy) + (F[c + 1] * (1 - fx) + F[d + 1] * fx) * fy;
+        const i = y * W + x;
+        const sx = x + dx + 0.5, sy = y + dy + 0.5;
+        const j = (sx < 0 ? 0 : sx > Wm ? Wm : sx | 0) + (sy < 0 ? 0 : sy > Hm ? Hm : sy | 0) * W;
+        op32[i] = sp32[j];
+        om[i] = sm[j];
+        if (sa) oa[i] = sa[j];
+      }
+    }
+    s.rough = true; // the smooth version is drawn on letting go
+  } else {
+  s.rough = false;
   for (let y = y0; y < y1; y++) {
     const gyf = (y - y0) / G, gyi = Math.floor(gyf), fy = gyf - gyi;
     for (let x = x0; x < x1; x++) {
@@ -6448,6 +6546,7 @@ function sculptApply() {
       if (sa) oa[i] = sa[p] * wp + sa[q] * wq + sa[r] * wr + sa[t] * wt;
     }
   }
+  }
   doc.origData = O.photo;
   doc.mask = O.mask;
   doc.aiMask = sepAi ? O.ai : B.ai === B.mask ? O.mask : B.ai;
@@ -6455,7 +6554,7 @@ function sculptApply() {
   s.curMask = O.mask;
   doc.orig.getContext('2d').putImageData(new ImageData(O.photo, W, s.H), 0, 0, x0, y0, x1 - x0, y1 - y0);
   doc.blurCache = null; doc.monoCache = null; doc.detailCache = null; doc.bgAdjCache = null;
-  requestSubject([x0, y0, x1, y1], true);
+  requestSubject([x0, y0, x1, y1], !sculpt.dragging); // the background blur catches up on letting go
 }
 
 function sculptSchedule(kind) {
@@ -6465,9 +6564,11 @@ function sculptSchedule(kind) {
 
 // A slider was let go: this becomes one undo step.
 function sculptCommit(kind) {
-  if (sculpt.raf) { cancelAnimationFrame(sculpt.raf); sculptApply(); }
-  const s = sculpt.sess[kind], doc = state.doc;
+  if (sculpt.raf) cancelAnimationFrame(sculpt.raf);
   sculpt.dragging = false;
+  const s0 = sculpt.sess[kind];
+  if (sculpt.raf || (s0 && s0.rough) || (s0 && s0.out)) { sculpt.rafKind = kind; sculptApply(); } // final, smooth version
+  const s = sculpt.sess[kind], doc = state.doc;
   if (!s || !doc) return;
   doc.origMean = meanColor(doc.origData);
   state.sel = null; // the photo changed, so an old selection no longer fits
@@ -6506,6 +6607,18 @@ function sculptSyncUI() {
     } else text = `Looking for the ${kind}…`;
     st.textContent = text;
     st.classList.toggle('err', bad);
+    // Not ready yet (and nothing went wrong): grey out the whole panel and show a spinner on top.
+    const notFound = m && m.doc === state.doc && !m.pts;
+    const loading = !!state.doc && !ready && !sculpt.error[kind] && !notFound;
+    const loader = $(`[data-sculpt-loader="${kind}"]`);
+    loader.hidden = !loading;
+    loader.closest('.pane').classList.toggle('sculptLoading', loading);
+    if (loading) {
+      loader.querySelector('p').textContent = sculpt.detecting[kind]
+        ? `Finding the ${kind}…${sculpt.marks[kind] ? '' : ' The first time, this downloads the finder, so it can take a little while.'}`
+        : keepBg.busy ? 'Finding the person, so the background can stay still…'
+        : `Getting the ${kind} sliders ready…`;
+    }
   }
   const s = sculpt.sess.body;
   for (const b of $$('[data-limb][data-side]')) {

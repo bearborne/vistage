@@ -35,6 +35,7 @@ async function buildOptions(quality) {
 }
 
 async function loadOption() {
+  let lastErr = null;
   while (optionIndex < options.length) {
     const [device, dtype] = options[optionIndex];
     // Free the model that failed first: two models at once is too much memory for a phone.
@@ -49,10 +50,12 @@ async function loadOption() {
       return `${device === 'webgpu' ? 'graphics card (WebGPU)' : 'processor (WASM)'}, ${dtype}`;
     } catch (err) {
       console.warn(`Could not load model on ${device}/${dtype}:`, err);
+      lastErr = err;
       optionIndex++;
     }
   }
-  throw new Error('The background model could not be loaded in this browser.');
+  const why = lastErr && (lastErr.message || String(lastErr));
+  throw new Error('The background model could not be loaded in this browser.' + (why ? ` (${why.slice(0, 140)})` : ''));
 }
 
 async function load(quality) {

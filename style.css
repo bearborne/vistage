@@ -652,6 +652,15 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
 .sculptSliders .group:last-of-type { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
 .sculptStatus.err { color: #e98a80; }
 .sculptSliders.off { opacity: .45; pointer-events: none; }
+.pane.sculptLoading > :not(.sculptLoader) { opacity: .3; filter: grayscale(1); pointer-events: none; }
+.sculptLoader {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px;
+  padding: 14px 16px; margin-bottom: 12px; background: var(--surface-2);
+  border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.sculptLoader[hidden] { display: none; }
+.sculptLoader .spinner { width: 22px; height: 22px; flex: none; }
+.sculptLoader p { margin: 0; font-size: 14px; line-height: 1.4; }
 .limbRow { display: flex; gap: 6px; align-items: center; }
 .limbRow .seg { flex: 1; }
 
