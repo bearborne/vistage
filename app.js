@@ -167,8 +167,12 @@ function showBusy(text, pct = null) {
   $('#busyText').textContent = text;
   $('#busyBar').parentElement.hidden = pct == null;
   if (pct != null) $('#busyBar').style.width = `${Math.round(pct * 100)}%`;
+  $('#busyCancel').hidden = !busyCancel;
 }
-const hideBusy = () => ($('#busy').hidden = true);
+// A job that can be stopped sets this; the busy card then shows a Cancel button.
+let busyCancel = null;
+const hideBusy = () => { $('#busy').hidden = true; busyCancel = null; $('#busyCancel').hidden = true; };
+$('#busyCancel').addEventListener('click', () => busyCancel?.());
 
 function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -1220,6 +1224,7 @@ function drawFrame() {
   frameQueued = false;
   const doc = state.doc;
   if (!doc) return;
+  if (state.stretch.drag) { drawStretchDrag(vctx, view.width, view.height); return; } // dragging the Stretch amount
   flushSubject();
   const [ow, oh] = outSize(doc, state.s);
   if (view.width !== ow || view.height !== oh) {
@@ -1784,7 +1789,8 @@ function findPerson(doc) {
 // One outline for the subject. While the background is still there, Erase / Restore paint the
 // subject outline (gold, nothing cut out yet; "Remove background" then cuts along it). Once the
 // background is cut out, the cutout IS the subject outline, so they paint the cutout.
-const outlineMode = () => (state.tool === 'erase' || state.tool === 'restore') && !!state.doc && !hasCutout(state.doc);
+// Restore never paints the outline: it always brings parts back to the snapshot (or the opened photo).
+const outlineMode = () => state.tool === 'erase' && !!state.doc && !hasCutout(state.doc);
 // Remove background, first click done: picking the subject (gold), not cut yet.
 const bgSelecting = () => state.tool === 'erase' && outlineMode();
 // Erase with "Add back" on paints the other way: back into the subject instead of out of it.
@@ -2415,6 +2421,7 @@ async function openFile(file) {
     $('#optionsbar').hidden = false;
     $('#viewbar').hidden = false;
     $('#zoombar').hidden = false;
+    $('#photoSliders').hidden = false;
     $('#downloadBtn2').disabled = false;
     $('#compareBtn').disabled = false;
     $('#rasterizeBtn').disabled = false;
@@ -2517,6 +2524,7 @@ function closePhoto() {
   $('#optionsbar').hidden = true;
   $('#viewbar').hidden = true;
   $('#zoombar').hidden = true;
+  $('#photoSliders').hidden = true;
   $('#downloadBtn2').disabled = true;
   $('#compareBtn').disabled = true;
   $('#rasterizeBtn').disabled = true;
@@ -2866,8 +2874,9 @@ function updateFoldNotes() {
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('.foldReset');
   if (!btn) return;
-  e.stopPropagation(); // don't fold/unfold the section
   const g = btn.closest('.group.fold');
+  if (!g) return; // a Reset outside a foldable section (e.g. the Color panel's) has its own handler
+  e.stopPropagation(); // don't fold/unfold the section
   const keys = [...g.querySelectorAll('[data-key]')].map(el => el.dataset.key)
     .filter(k => defaultFor(k) !== undefined);
   if (!keys.length) return;
@@ -3219,12 +3228,12 @@ function setupPanel() {
     if (!state.doc) return;
     state.lightPlacing = false; // dragging paints now, instead of moving the light
     state.pick = 'brush';
-    setTool('restore');
+    setTool('erase');
     state.outline = 'subject';
     subjectCanvas(state.doc);
     syncUI();
     requestRender();
-    toast('Restore adds to the subject, Erase takes away. The gold shows the subject.');
+    toast('Erase takes away from the subject, Add back adds to it. The gold shows the subject.');
   });
   // brush size circles: click to open the size slider just above, click outside or press Esc to close
   const closeSizePops = (except) => { for (const p of $$('.sizePop2')) if (p !== except) p.hidden = true; };
@@ -3263,9 +3272,9 @@ function setupPanel() {
     syncUI();
     requestRender();
   });
-  $('#stretchAmt').addEventListener('input', (e) => { stretchSetAmount(+e.target.value); updateOutput(e.target); });
+  $('#stretchAmt').addEventListener('input', (e) => { stretchDragMove(+e.target.value); updateOutput(e.target); });
   $('#stretchAmt').addEventListener('change', () => {
-    if (state.stretch.raf) { cancelAnimationFrame(state.stretch.raf); stretchApply(); }
+    if (!stretchDragEnd() && state.stretch.raf) { cancelAnimationFrame(state.stretch.raf); stretchApply(); }
     pushHistory();
     syncUI();
   });
@@ -3363,7 +3372,7 @@ function setPick(pick) {
 function applySelectionForTool() {
   if (!state.sel?.mask) return;
   if (state.tool === 'erase') applySelection(!!state.addBack);
-  else if (state.tool === 'restore') applySelection(true);
+  else if (state.tool === 'restore') restoreSelection();
   else if (state.tool === 'heal') eraseAndFill(state.sel.mask);
 }
 
@@ -3684,6 +3693,27 @@ function applySelection(keep) {
   pushHistory();
   syncUI();
   toast(keep ? 'Kept the selected part.' : 'Removed the selected part.');
+}
+
+// Restore with Select: the selected part goes back to the snapshot (or the opened photo).
+function restoreSelection() {
+  const doc = state.doc, sel = state.sel;
+  if (!doc || !sel || !sel.mask) return;
+  const src = restoreSource(doc);
+  if (!src) return applySelection(true); // the photo changed size (Stretch): only the cutout comes back
+  const m = doc.mask.slice(), ph = doc.origData.slice(), sm = src.mask, sp = src.photo;
+  for (let i = 0; i < m.length; i++) {
+    if (!sel.mask[i]) continue;
+    m[i] = sm[i];
+    for (let k = 0, p = i * 4; k < 4; k++) ph[p + k] = sp[p + k];
+  }
+  doc.mask = m; doc.origData = ph;
+  state.sel = null;
+  requestSubject(null, true);
+  pushHistory();
+  syncUI();
+  requestRender();
+  toast(state.snapOn && doc.snap ? 'The selected part is back to the snapshot.' : 'The selected part is back to the opened photo.');
 }
 
 // ---------------------------------------------------------------- Correct, erase & fill (MI-GAN, in inpaint-worker.js)
@@ -4418,6 +4448,7 @@ function stretchCommit() {
   const st = state.stretch;
   st.base = null;
   st.amount = 0;
+  st.drag = null;
   if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
 }
 
@@ -4535,9 +4566,57 @@ function stretchApply() {
   st.lines[b.dir] = st.smooth ? [m.A2, Math.max(m.A2 + STRETCH_MIN_GAP, m.B2)] : [b.A, b.A + nb];
 }
 
-function stretchSetAmount(v) {
-  state.stretch.amount = v;
-  if (!state.stretch.raf) state.stretch.raf = requestAnimationFrame(stretchApply);
+// While the Amount slider is dragged, the real stretch (the whole photo, every layer) is too slow
+// to redo on every move. So the picture on screen is copied once and drawn stretched (cheap);
+// letting go of the slider does the real, full-quality stretch once (stretchDragEnd).
+function stretchDragMove(v) {
+  const st = state.stretch, doc = state.doc;
+  if (!doc) return;
+  st.amount = v;
+  if (!st.drag) {
+    const [a, b] = stretchLines(); // the section as it is on screen now
+    const snap = makeCanvas(view.width, view.height);
+    snap.getContext('2d').drawImage(view, 0, 0);
+    const t = makeCanvas(1, 1).getContext('2d');
+    applySubjectTransform(t, doc, state.s, view.width, view.height);
+    t.translate(-doc.W / 2, -doc.H / 2);
+    const M = t.getTransform();
+    const at = (u) => (st.dir === 'v' ? M.transformPoint(new DOMPoint(doc.W / 2, u)).y : M.transformPoint(new DOMPoint(u, doc.H / 2)).x);
+    const p0 = at(a), p1 = at(b);
+    st.drag = { snap, p0: Math.min(p0, p1), p1: Math.max(p0, p1), cur: b - a };
+  }
+  if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
+  requestRender();
+}
+function stretchDragEnd() {
+  const st = state.stretch;
+  if (!st.drag) return false;
+  st.drag = null;
+  stretchApply();
+  return true;
+}
+// Draws the copied screen (lines included) with the section stretched by the new amount, scaled to fit.
+function drawStretchDrag(ctx, ow, oh) {
+  const st = state.stretch, d = st.drag;
+  const band0 = st.base ? st.base.B - st.base.A : d.cur;
+  const k = Math.max(1, Math.round(band0 * (1 + st.amount / 100))) / Math.max(1, d.cur);
+  const v = st.dir === 'v', len = v ? oh : ow, other = v ? ow : oh;
+  const p0 = clamp(d.p0, 0, len), p1 = clamp(d.p1, p0, len);
+  const nb = (p1 - p0) * k, total = len - (p1 - p0) + nb;
+  const sc = Math.min(1, len / total);
+  const off = (len - total * sc) / 2, offO = (other - other * sc) / 2;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ow, oh);
+  ctx.imageSmoothingQuality = 'low';
+  // [source start, source length, target start, target length] along the stretch direction
+  const parts = [[0, p0, 0, p0], [p0, p1 - p0, p0, nb], [p1, len - p1, p0 + nb, len - p1]];
+  for (const [s0, sl, t0, tl] of parts) {
+    if (sl <= 0 || tl <= 0) continue;
+    if (v) ctx.drawImage(d.snap, 0, s0, ow, sl, offO, off + t0 * sc, ow * sc, tl * sc);
+    else ctx.drawImage(d.snap, s0, 0, sl, oh, off + t0 * sc, offO, tl * sc, oh * sc);
+  }
+  ctx.restore();
 }
 
 // The two lines, the shaded section and the round handles, drawn over the picture.
@@ -5222,6 +5301,7 @@ function setupPointer() {
       stretchLineStart(toImagePoint(p));
     } else if (state.tool === 'warp') {
       if (keepBg.on && !WARP_FIX.has(state.warp.mode) && !keepFor(state.doc)) { // find the person first; the next stroke works
+        if (!keepBg.busy) toast('Getting ready to keep the background still. That stroke was skipped: draw again when it says Ready.');
         keepPrepare();
         return;
       }
@@ -6005,39 +6085,63 @@ async function makeBgPlate(W, H, photo, person) {
 }
 
 // Find the person and make the plate for the photo as it is now (a few seconds, once).
+// It never hangs: Cancel stops it, and after KEEP_TIMEOUT it gives up and turns the switch off.
+const KEEP_TIMEOUT = 120000; // first time on a phone includes the AI download
 function keepPrepare() {
   const doc = state.doc;
   if (!doc || keepFor(doc)) return Promise.resolve();
   if (keepBg.busy) return keepBg.busy;
-  keepBg.busy = (async () => {
+  const job = {};
+  keepBg.job = job;
+  let timer = 0, stop;
+  // Cancel or the time limit end the wait now; a late answer from the AI is then ignored.
+  const stopped = new Promise((resolve) => (stop = resolve));
+  const giveUp = (msg) => {
+    if (keepBg.job !== job) return;
+    keepBg.job = null;
+    stop();
+    toast(msg, true);
+    setKeepBg(false);
+  };
+  busyCancel = () => giveUp('Stopped. "Keep background still" is off; Reshape moves the whole photo.');
+  const work = (async () => {
     const photo = doc.origData, W = doc.W, H = doc.H;
+    // Already cut out (Remove background, Erase, Restore)? Then the cutout is the person mask.
+    // Otherwise the background AI finds the person, without cutting anything out.
+    const hasCutout = doc.mask.some((v) => v < 128);
+    if (keepBg.job !== job) return;
+    showBusy(hasCutout ? 'Getting ready to keep the background still…' : 'Finding the person, so the background can stay still…');
+    await nextFrame();
+    const person = hasCutout ? doc.mask : await ai.run(new ImageData(new Uint8ClampedArray(photo), W, H));
+    if (keepBg.job !== job) return;
+    showBusy('Filling in behind the person (only the first time)…');
+    const plate = await makeBgPlate(W, H, photo, person);
+    if (keepBg.job !== job) return;
+    if (state.doc === doc && doc.origData === photo) {
+      keepRemember(doc, photo, person);
+      doc.keepPlate = plate;
+      doc.keepPlateW = W;
+      doc.keepPlateH = H;
+      toast('Ready. Only the person moves now; the background stays still.');
+    }
+  })();
+  timer = setTimeout(() => giveUp('Getting ready took too long, so "Keep background still" is off. Reshape moves the whole photo.'), KEEP_TIMEOUT);
+  keepBg.busy = (async () => {
     try {
-      // Already cut out (Remove background, Erase, Restore)? Then the cutout is the person mask.
-      // Otherwise the background AI finds the person, without cutting anything out.
-      const hasCutout = doc.mask.some((v) => v < 128);
-      showBusy(hasCutout ? 'Getting ready to keep the background still…' : 'Finding the person, so the background can stay still…');
-      await nextFrame();
-      const person = hasCutout ? doc.mask : await ai.run(new ImageData(new Uint8ClampedArray(photo), W, H));
-      showBusy('Filling in behind the person (only the first time)…');
-      const plate = await makeBgPlate(W, H, photo, person);
-      if (state.doc === doc && doc.origData === photo) {
-        keepRemember(doc, photo, person);
-        doc.keepPlate = plate;
-        doc.keepPlateW = W;
-        doc.keepPlateH = H;
-        toast('Ready. Only the person moves now; the background stays still.');
-      }
+      await Promise.race([work, stopped]);
     } catch (err) {
       console.error(err);
-      toast(err.message || "Couldn't get ready to keep the background still.", true);
-      setKeepBg(false);
+      giveUp(err.message || "Couldn't get ready to keep the background still.");
     } finally {
+      clearTimeout(timer);
+      if (keepBg.job === job) keepBg.job = null;
       keepBg.busy = null;
       hideBusy();
     }
     sculptRefresh();
     requestRender();
   })();
+  work.catch(() => {}); // a late failure after Cancel / time limit is not an error any more
   return keepBg.busy;
 }
 

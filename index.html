@@ -151,6 +151,15 @@
           <div id="sizePop" class="sizePop" hidden><div class="sizePopRing"></div><div class="sizePopLabel"></div></div>
         </div>
 
+        <!-- The picked tool's main slider, along the bottom edge of the photo -->
+        <div class="photoSliders" id="photoSliders" hidden>
+          <label class="photoSlider" data-tools="move"><span>Size</span><input type="range" min="10" max="400" data-key="t.s" data-scale="100" data-unit="%" aria-label="Size"><output></output></label>
+          <label class="photoSlider" data-tools="erase restore heal" data-pick="brush"><span>Brush size</span><input type="range" id="brushSize" min="4" max="200" data-unit=" px" aria-label="Brush size"><output></output></label>
+          <label class="photoSlider" data-tools="warp"><span>Brush size</span><input type="range" id="warpSize" min="4" max="400" data-unit=" px" aria-label="Brush size"><output></output></label>
+          <label class="photoSlider" data-tools="retouch"><span>Brush size</span><input type="range" id="rtSize" min="4" max="400" data-unit=" px" aria-label="Brush size"><output></output></label>
+          <label class="photoSlider" data-tools="stretch"><span>Amount</span><input type="range" id="stretchAmt" min="-25" max="40" step="0.5" value="0" data-unit="%" aria-label="Stretch amount"><output></output></label>
+        </div>
+
         <div class="zoombar" id="zoombar" hidden>
           <button id="zoomOut" title="Zoom out (−)">−</button>
           <button id="zoomReset" title="Fit to screen (0)">100%</button>
@@ -162,6 +171,7 @@
             <div class="spinner"></div>
             <div id="busyText">Working…</div>
             <div class="bar"><div id="busyBar"></div></div>
+            <button class="btn small" id="busyCancel" hidden>Cancel</button>
           </div>
         </div>
         <div class="toast" id="toast" hidden></div>
@@ -171,8 +181,6 @@
         <!-- Options for the tool you picked -->
         <div class="optionsbar" id="optionsbar" hidden>
           <div class="opt" data-tools="move">
-            <span class="optTitle">Move</span>
-            <span class="sizePick"><button type="button" class="sizeBtn" title="Size (click to change)" aria-label="Size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Size</span><input type="range" min="10" max="400" data-key="t.s" data-scale="100" data-unit="%" aria-label="Size"><span class="sizePopVal"></span></span></span>
             <span class="sizePick"><button type="button" class="sizeBtn deg" title="Rotate (click to change)" aria-label="Rotate"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Rotate</span><input type="range" min="-180" max="180" data-key="t.r" data-unit="°" aria-label="Rotate"><span class="sizePopVal"></span></span></span>
             <button class="obtn" id="flipPos" title="Mirror the person left to right"><svg class="ico sm"><use href="#i-flip"/></svg>Flip</button>
             <button class="obtn" id="fitPos" title="Make the person as big as fits on the page, in the middle"><svg class="ico sm"><use href="#i-fit"/></svg>Fit</button>
@@ -181,8 +189,6 @@
             <button class="obtn" id="resetPos"><svg class="ico sm"><use href="#i-reset"/></svg>Reset</button>          </div>
 
           <div class="opt" data-tools="erase restore heal">
-            <span class="optTitle" data-tools="erase">Erase</span>
-            <span class="optTitle" data-tools="restore">Restore</span>
             <button class="obtn toggle" id="addBackBtn" data-tools="erase" title="Reverse the eraser: paint parts back into the subject">Add back</button>
             <span class="miniSeg"><span class="segLbl">Using</span>
               <button data-pick="brush" title="Paint by hand (S)"><svg class="ico sm"><use href="#i-restore"/></svg>Brush</button>
@@ -190,9 +196,6 @@
             </span>
           </div>
 
-          <div class="opt" data-tools="erase restore heal" data-pick="brush">
-            <span class="segLbl">Size</span><span class="sizePick"><button type="button" class="sizeBtn" title="Brush size (click to change)" aria-label="Brush size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Brush size</span><input type="range" id="brushSize" min="4" max="200" aria-label="Brush size"><span class="sizePopVal"></span></span></span>
-          </div>
           <div class="opt" data-tools="restore" data-pick="brush" data-outline-only="cutout">
             <button class="obtn toggle" id="snapOn" title="On: Restore paints back to your snapshot. Off: back to the photo as you opened it">
               <svg class="ico sm"><use href="#i-camera"/></svg>Snapshot
@@ -228,8 +231,6 @@
           </div>
 
           <div class="opt" data-tools="warp">
-            <span class="optTitle">Reshape</span>
-            <span class="divider"></span>
             <span class="miniSeg" title="Refine for small, sharp fixes. Reshape for big, smooth changes.">
               <button data-warp="refine"><svg class="ico sm"><use href="#i-warp-refine"/></svg>Refine</button>
               <button data-warp="reshape"><svg class="ico sm"><use href="#i-warp-reshape"/></svg>Reshape</button>
@@ -245,7 +246,6 @@
               <button data-warp="restore"><svg class="ico sm"><use href="#i-warp-restore"/></svg>Restore</button>
             </span>
             <span class="divider"></span>
-            <span class="sizePick"><button type="button" class="sizeBtn" title="Brush size (click to change)" aria-label="Brush size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Brush size</span><input type="range" id="warpSize" min="4" max="400" aria-label="Brush size"><span class="sizePopVal"></span></span></span>
             <span class="sizePick"><button type="button" class="sizeBtn pct" title="Strength (click to change)" aria-label="Strength"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Strength</span><input type="range" id="warpStrength" min="5" max="100" data-unit="%" aria-label="Strength"><span class="sizePopVal"></span></span></span>
             <span class="divider"></span>
             <button class="obtn toggle" data-keep-bg title="Only the person moves; the background stays where it is. Nothing is cut out."><svg class="ico sm"><use href="#i-warp-pin"/></svg>Keep background still</button>
@@ -260,8 +260,6 @@
           </div>
 
           <div class="opt" data-tools="retouch heal">
-            <span class="optTitle">Retouch</span>
-            <span class="divider"></span>
             <span class="miniSeg iconSeg">
               <button data-rt="smooth" title="Smooth skin"><svg class="ico sm"><use href="#i-rt-smooth"/></svg><span>Smooth</span></button>
               <button data-rt="blemish" title="Acne &amp; scars"><svg class="ico sm"><use href="#i-rt-blemish"/></svg><span>Acne &amp; scars</span></button>
@@ -282,7 +280,6 @@
             <span class="contents" data-tools="retouch">
             <button class="obtn toggle" id="rtPick" hidden title="Click this, then click the photo (or Alt-click the photo)"><svg class="ico sm"><use href="#i-rt-pick"/></svg><span>Pick</span></button>
             <span class="divider"></span>
-            <span class="sizePick"><button type="button" class="sizeBtn" title="Brush size (click to change)" aria-label="Brush size"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Brush size</span><input type="range" id="rtSize" min="4" max="400" aria-label="Brush size"><span class="sizePopVal"></span></span></span>
             <span class="sizePick"><button type="button" class="sizeBtn pct" title="Strength (click to change)" aria-label="Strength"><output></output></button><span class="sizePop2" hidden><span class="sizePopLbl">Strength</span><input type="range" id="rtStrength" min="5" max="100" data-unit="%" aria-label="Strength"><span class="sizePopVal"></span></span></span>
             <span class="tip" data-rt-tip="smooth">Paint over skin to smooth it. Eyes, lips and hair edges stay sharp.</span>
             <span class="tip" data-rt-tip="blemish">Paint over a pimple, spot or scar. It blends into the skin around it.</span>
@@ -298,12 +295,10 @@
           </div>
 
           <div class="opt" data-tools="stretch">
-            <span class="optTitle">Stretch</span>
             <span class="miniSeg" title="Stretch the section up and down, or side to side">
               <button data-sdir="v">↕ Length</button>
               <button data-sdir="h">↔ Width</button>
             </span>
-            <label class="field">Amount <input type="range" id="stretchAmt" min="-25" max="40" step="0.5" value="0" data-unit="%"><output></output></label>
             <span class="field" title="Fade the stretch in and out at the lines, so there is no visible bend">Smooth edges <label class="switch"><input type="checkbox" id="stretchSmooth" checked><span></span></label></span>
             <button class="obtn" id="stretchReset" title="Put the section back to how it was"><svg class="ico sm"><use href="#i-reset"/></svg>Reset</button>
             <span class="tip" data-sdir-tip="v">Drag the two lines around a part (like the legs), or drag the yellow part to move it. Then slide to make it longer or shorter.</span>
@@ -311,7 +306,6 @@
           </div>
 
           <div class="opt" data-tools="text">
-            <span class="optTitle">Text</span>
             <span class="tip">Click the photo to add text. Drag text to move it. Everything else is in the Text panel on the left.</span>
           </div>
 
