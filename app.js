@@ -3947,6 +3947,8 @@ const fillAI = {
       console.warn('Fill AI ran out of memory; retrying in a fresh worker.', err);
       this.stop();
       ai.stop();
+      mp.stop();
+      await new Promise((r) => setTimeout(r, 300)); // let the freed memory go back first
       for (const [k, v] of Object.entries(copy)) { const i = transfer.indexOf(v); if (i >= 0) copy[k] = keep[i]; }
       return this.callOnce(copy, keep);
     }
@@ -5898,6 +5900,15 @@ const mp = {
     }
     return this.ready[kind];
   },
+  // Close the Face / Body / hair finders to give their memory back (found points are kept).
+  // Next use reopens them.
+  stop() {
+    for (const kind of Object.keys(this.ready)) {
+      const p = this.ready[kind];
+      this.ready[kind] = null;
+      if (p) p.then((t) => t.close && t.close()).catch(() => {});
+    }
+  },
 };
 
 // [section title, [[key, label, limb?]]]. A slider with a limb works on one side or both.
@@ -6464,7 +6475,7 @@ function keepPrepare() {
     }
     if (keepBg.job !== job) return;
     showBusy('Filling in behind the person (only the first time)…');
-    if (PHONE) ai.stop(); // phones can't hold both AIs at once
+    if (PHONE) { ai.stop(); mp.stop(); } // phones can't hold several AIs at once
     const plate = await makeBgPlate(W, H, photo, person);
     if (PHONE) fillAI.stop();
     if (keepBg.job !== job) return;
