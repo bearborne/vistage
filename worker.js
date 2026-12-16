@@ -131,7 +131,17 @@ async function predict(width, height, buffer, outW = width, outH = height) {
     if (v > max) max = v;
   }
   if (max < 0.05 && options[optionIndex]?.[0] === 'webgpu') throw new Error('The graphics card found nothing.');
-  return resizeMask(d, mw, mh, outW, outH);
+  const out = resizeMask(d, mw, mh, outW, outH);
+  // MODNet (phones) leaves the background faintly there (a few % instead of 0), which showed as a
+  // see-through ghost of what was removed. Below LO is fully gone, above HI fully kept, soft between.
+  if (isMobile) {
+    const LO = 40, HI = 225, k = 255 / (HI - LO);
+    for (let i = 0; i < out.length; i++) {
+      const v = out[i];
+      out[i] = v <= LO ? 0 : v >= HI ? 255 : Math.round((v - LO) * k);
+    }
+  }
+  return out;
 }
 
 let loading = null;

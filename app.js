@@ -221,7 +221,7 @@ const ai = {
     this.pending.clear();
     for (const k of Object.keys(modelFiles)) delete modelFiles[k];
     setAiStatus('Model: loading…');
-    this.worker = new Worker('worker.js?v=65', { type: 'module' }); // ?v: never an old cached worker with a new page
+    this.worker = new Worker('worker.js?v=66', { type: 'module' }); // ?v: never an old cached worker with a new page
     let loaded = false;
     this.beat = Date.now();
     this.ready = new Promise((resolve, reject) => {
