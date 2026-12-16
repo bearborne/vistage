@@ -37,6 +37,8 @@ async function buildOptions(quality) {
 async function loadOption() {
   while (optionIndex < options.length) {
     const [device, dtype] = options[optionIndex];
+    // Free the model that failed first: two models at once is too much memory for a phone.
+    if (model) { try { await model.dispose(); } catch {} model = null; }
     try {
       model = await AutoModel.from_pretrained(MODEL_ID, {
         config: { model_type: 'custom' },
@@ -98,7 +100,8 @@ function resizeMask(src, sw, sh, dw, dh) {
   return out;
 }
 
-async function predict(width, height, buffer) {
+// width x height: the small copy the page sent; outW x outH: the photo's real size (the mask's size).
+async function predict(width, height, buffer, outW = width, outH = height) {
   const image = new RawImage(new Uint8ClampedArray(buffer), width, height, 4).rgb();
   const { pixel_values } = await processor(image);
   const { output } = await model({ input: pixel_values });
@@ -115,7 +118,7 @@ async function predict(width, height, buffer) {
     if (v > max) max = v;
   }
   if (max < 0.05 && options[optionIndex]?.[0] === 'webgpu') throw new Error('The graphics card found nothing.');
-  return resizeMask(d, mw, mh, width, height);
+  return resizeMask(d, mw, mh, outW, outH);
 }
 
 let loading = null;
@@ -135,14 +138,14 @@ self.onmessage = async (e) => {
       await loading;
       let mask;
       try {
-        mask = await predict(m.width, m.height, m.buffer.slice(0));
+        mask = await predict(m.width, m.height, m.buffer, m.outW, m.outH);
       } catch (err) {
         // The graphics card path failed: fall back to the next option and try once more.
         console.warn('Inference failed, trying a fallback:', err);
         optionIndex++;
         const info = await loadOption();
         self.postMessage({ type: 'ready', info });
-        mask = await predict(m.width, m.height, m.buffer);
+        mask = await predict(m.width, m.height, m.buffer, m.outW, m.outH);
       }
       self.postMessage({ type: 'result', id: m.id, mask: mask.buffer }, [mask.buffer]);
     } catch (err) {

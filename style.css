@@ -214,6 +214,10 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 .emptyCard h1 { margin: 0 0 6px; font-family: var(--display); font-size: 24px; color: var(--gold); letter-spacing: .04em; }
 .emptyCard p { margin: 0 0 18px; color: var(--muted); }
 
+.canvasWrap, .photoSliders {
+  /* a long press on a phone changes the brush size: stop the phone's own select / copy pop-up */
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
 .canvasWrap {
   position: absolute; inset: 0; padding: 24px; touch-action: none; overscroll-behavior: none;
   display: flex; align-items: center; justify-content: center;
@@ -727,6 +731,12 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
 .photoSliders {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2;
   width: min(380px, calc(100% - 300px)); min-width: 200px; pointer-events: none;
+  display: flex; gap: 8px;
+}
+.photoSliders .photoSlider { flex: 1; min-width: 0; }
+/* two sliders side by side (retouch: size + strength): give the pair more room */
+@media (min-width: 821px) {
+  .photoSliders:has(.photoSlider:not([hidden]) ~ .photoSlider:not([hidden])) { width: min(620px, calc(100% - 200px)); }
 }
 .photoSliders[hidden], .photoSlider[hidden] { display: none; }
 .photoSlider {

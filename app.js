@@ -217,7 +217,7 @@ const ai = {
     this.pending.clear();
     for (const k of Object.keys(modelFiles)) delete modelFiles[k];
     setAiStatus('Model: loading…');
-    this.worker = new Worker('worker.js', { type: 'module' });
+    this.worker = new Worker('worker.js?v=59', { type: 'module' }); // ?v: never an old cached worker with a new page
     this.ready = new Promise((resolve, reject) => {
       this.worker.onmessage = (e) => {
         const m = e.data;
@@ -248,17 +248,51 @@ const ai = {
     this.ready.catch(() => {});
     this.worker.postMessage({ type: 'load', quality });
   },
-  async run(imageData) {
+  // img: { data (RGBA bytes), width, height }. Only read, never changed, so no copy is needed.
+  async run(img) {
     if (!this.worker) this.start(state.aiQuality);
     await this.ready;
     const id = this.nextId++;
-    const buffer = imageData.data.buffer.slice(0);
+    // The model only ever sees 1024 x 1024, so send it a small copy. A full phone photo
+    // (12 MP = 48 MB per copy) made phones run out of memory and reload the page.
+    const small = shrinkForAI(img.data, img.width, img.height, AI_SIZE);
+    const buffer = small.data.buffer;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ type: 'run', id, width: imageData.width, height: imageData.height, buffer }, [buffer]);
+      const want = img.width * img.height;
+      this.pending.set(id, { reject, resolve: (mask) => mask.length === want ? resolve(mask)
+        : reject(new Error('The app was half updated. Close it and open it again.')) });
+      this.worker.postMessage({ type: 'run', id, width: small.width, height: small.height,
+        outW: img.width, outH: img.height, buffer }, [buffer]);
     });
   },
 };
+const AI_SIZE = 1024; // the background model's input size
+// Shrink RGBA pixels to at most max x max by averaging (each side on its own, as the model stretches
+// to a square anyway). Returns a new small copy; the source is only read.
+function shrinkForAI(src, W, H, max) {
+  const w = Math.min(W, max), h = Math.min(H, max);
+  const out = new Uint8ClampedArray(w * h * 4);
+  if (w === W && h === H) { out.set(src.subarray ? src.subarray(0, W * H * 4) : src); return { data: out, width: w, height: h }; }
+  const sx = W / w, sy = H / h;
+  const acc = new Float64Array(w * 4);
+  for (let y = 0; y < h; y++) {
+    acc.fill(0);
+    const ya = Math.floor(y * sy), yb = Math.max(ya + 1, Math.floor((y + 1) * sy));
+    for (let yy = ya; yy < yb; yy++) {
+      const row = yy * W;
+      for (let x = 0; x < w; x++) {
+        const xa = Math.floor(x * sx), xb = Math.max(xa + 1, Math.floor((x + 1) * sx));
+        let r = 0, g = 0, b = 0, a = 0;
+        for (let xx = xa, i = (row + xa) * 4; xx < xb; xx++, i += 4) { r += src[i]; g += src[i + 1]; b += src[i + 2]; a += src[i + 3]; }
+        const n = xb - xa, o = x * 4;
+        acc[o] += r / n; acc[o + 1] += g / n; acc[o + 2] += b / n; acc[o + 3] += a / n;
+      }
+    }
+    const n = yb - ya, o = y * w * 4;
+    for (let i = 0; i < w * 4; i++) out[o + i] = acc[i] / n;
+  }
+  return { data: out, width: w, height: h };
+}
 
 // ---------------------------------------------------------------- image math
 // Fast blur (3 box-blur passes ≈ Gaussian). Works on one channel of floats.
@@ -1775,7 +1809,7 @@ function findPerson(doc) {
     const ownBusy = first && $('#busy').hidden;
     if (ownBusy) showBusy('Finding the person…\nThe first time can take a minute.');
     try {
-      const m = await ai.run(new ImageData(new Uint8ClampedArray(src), doc.W, doc.H));
+      const m = await ai.run({ data: src, width: doc.W, height: doc.H });
       if (m.length !== doc.W * doc.H) return; // the photo changed size meanwhile: the next draw asks again
       doc.subj = m; doc.subjAI = m; doc.subjFor = src; doc.subjEdited = false;
       // undo steps from before the AI finished get this outline, so undoing never loses it
@@ -3461,7 +3495,7 @@ async function rerunAI(useOutline = false) {
   try {
     state.waitingForAI = true;
     showBusy('Removing the background…');
-    const data = new ImageData(new Uint8ClampedArray(doc.origData), doc.W, doc.H);
+    const data = { data: doc.origData, width: doc.W, height: doc.H }; // read only, no copy
     const found = own ? doc.subj.slice() : await ai.run(data);
     const px = doc.origData; // parts that were see-through in the file stay see-through
     let kept = 0;
@@ -5030,11 +5064,18 @@ function showSizePop(g, text) {
   // label above the circle, or below it when there is no room at the top
   label.style.top = g.py - size / 2 - 44 < 0 ? `${size / 2 + 10}px` : `${-size / 2 - 40}px`;
 }
-function startSizeGesture(x, y) {
+function startSizeGesture(x, y, lift = false) {
   const wr = $('#canvasWrap').getBoundingClientRect();
   $('#brushCursor').hidden = true;
-  gesture = { type: 'size', x0: x, size0: curBrushSize(), px: x - wr.left, py: y - wr.top };
+  // on a phone the finger would hide the circle, so it sits just above the finger
+  gesture = { type: 'size', x0: x, size0: curBrushSize(), px: x - wr.left, fy: y - wr.top, lift };
+  placeSizeGesture(gesture);
   showSizePop(gesture);
+}
+function placeSizeGesture(g) {
+  const half = curBrushSize() / 2;
+  if (!g.lift) g.py = g.fy;
+  else g.py = g.fy - half - 50 - half >= 0 ? g.fy - half - 50 : g.fy + half + 50; // no room above: below
 }
 // Stop a stroke that just started and put the photo back (used when a press turns into a pinch or a size change).
 function cancelPaint() {
@@ -5062,7 +5103,7 @@ function armLongPress(e) {
     longPress = null;
     if (pointers.size !== 1 || !pointers.has(lp.id)) return;
     cancelPaint();
-    startSizeGesture(lp.x, lp.y);
+    startSizeGesture(lp.x, lp.y, true);
     if (navigator.vibrate) navigator.vibrate(15);
   }, 450);
   longPress = lp;
@@ -5319,7 +5360,11 @@ function setupPointer() {
       // Two fingers while erasing/restoring: zoom and move the view instead of painting.
       if (gesture && gesture.type === 'size') $('#sizePop').hidden = true;
       cancelPaint(); // cancel the dab the first finger made
-      gesture = { type: 'viewpinch', start: pinchInfo(), z0: vz.z, tx0: vz.tx, ty0: vz.ty };
+      // Measure the photo once, at the start: its centre before any zoom. Measuring again while
+      // the fingers move reads the already-moved photo and makes the zoom drift and wobble.
+      const r = view.getBoundingClientRect();
+      gesture = { type: 'viewpinch', start: pinchInfo(), z0: vz.z, tx0: vz.tx, ty0: vz.ty,
+        bx: r.left + r.width / 2 - vz.tx, by: r.top + r.height / 2 - vz.ty, raf: 0 };
       return;
     }
     if (pointers.size > 1) return;
@@ -5454,6 +5499,7 @@ function setupPointer() {
     if (!gesture) return;
     if (gesture.type === 'size') {
       setBrushSize(gesture.size0 + (e.clientX - gesture.x0));
+      placeSizeGesture(gesture);
       showSizePop(gesture);
       return;
     }
@@ -5466,15 +5512,21 @@ function setupPointer() {
       return;
     }
     if (gesture.type === 'viewpinch') {
-      if (pointers.size !== 2) return;
-      const cur = pinchInfo(), st = gesture.start;
-      vz.z = gesture.z0;
-      vz.tx = gesture.tx0;
-      vz.ty = gesture.ty0;
-      zoomAt(st.cx, st.cy, (gesture.z0 * cur.d) / Math.max(1, st.d));
-      vz.tx += cur.cx - st.cx;
-      vz.ty += cur.cy - st.cy;
-      applyViewZoom();
+      if (pointers.size !== 2 || gesture.raf) return;
+      // Both fingers send moves: draw once per screen frame, with the latest finger spots.
+      const g = gesture;
+      g.raf = requestAnimationFrame(() => {
+        g.raf = 0;
+        if (gesture !== g || pointers.size !== 2) return;
+        const cur = pinchInfo(), st = g.start;
+        // the photo point that was under the fingers' middle at the start stays under it
+        const qx = (st.cx - g.bx - g.tx0) / g.z0, qy = (st.cy - g.by - g.ty0) / g.z0;
+        const z = clamp((g.z0 * cur.d) / Math.max(1, st.d), 1, 16);
+        vz.z = z;
+        vz.tx = cur.cx - g.bx - z * qx;
+        vz.ty = cur.cy - g.by - z * qy;
+        applyViewZoom();
+      });
       return;
     }
     const p = toCanvasPoint(e);
@@ -6200,7 +6252,7 @@ function keepPrepare() {
     if (keepBg.job !== job) return;
     showBusy(hasCutout ? 'Getting ready to keep the background still…' : 'Finding the person, so the background can stay still…');
     await nextFrame();
-    const person = hasCutout ? doc.mask : await ai.run(new ImageData(new Uint8ClampedArray(photo), W, H));
+    const person = hasCutout ? doc.mask : await ai.run({ data: photo, width: W, height: H });
     if (keepBg.job !== job) return;
     showBusy('Filling in behind the person (only the first time)…');
     const plate = await makeBgPlate(W, H, photo, person);
