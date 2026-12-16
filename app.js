@@ -3000,6 +3000,76 @@ function setupSnapToZero() {
   }).observe(document.body, { childList: true, subtree: true });
 }
 
+// Sliders by finger: the bar itself is thin and phones often miss it or drop the drag, so a
+// touch anywhere on the slider's pill (or its pop-up box) moves the knob, and the app moves it.
+// The brush size sliders also show the brush circle, at its real size, where you pressed.
+function setupTouchSliders() {
+  const sizeIds = new Set(['brushSize', 'warpSize', 'rtSize']);
+  const holder = (t) => t instanceof Element && t.closest('.photoSlider, .sizePop2');
+  const rangeOf = (t) => {
+    // only the tool sliders: sliders in the side panels stay the browser's, so panels still scroll
+    return holder(t)?.querySelector('input[type="range"]') || null;
+  };
+  const valueAt = (el, x) => {
+    const r = el.getBoundingClientRect(), min = +el.min || 0, max = el.max === '' ? 100 : +el.max;
+    const step = el.step === 'any' ? 0 : +el.step || 1;
+    const t = clamp((x - r.left - 6) / Math.max(1, r.width - 12), 0, 1); // knob middle is 6px in
+    let v = min + t * (max - min);
+    if (step) v = min + Math.round((v - min) / step) * step;
+    return clamp(+v.toFixed(4), min, max);
+  };
+  let drag = null; // { el, id, ring }
+  const ringAt = (d) => {
+    if (!d.ring || !state.doc || !hasBrushSize()) return;
+    // above the slider (a finger would hide it), straight up from where you pressed
+    d.ring.py = d.ring.top - curBrushSize() / 2 - 12;
+    showSizePop(d.ring, `Brush size ${curBrushSize()} px`);
+  };
+  const setVal = (d, x) => {
+    const v = valueAt(d.el, x);
+    if (+d.el.value === v) return;
+    d.el.value = v;
+    d.el.dispatchEvent(new Event('input', { bubbles: true }));
+    ringAt(d);
+  };
+  const ringFor = (el, e) => {
+    if (!sizeIds.has(el.id)) return null;
+    const wr = $('#canvasWrap').getBoundingClientRect();
+    $('#brushCursor').hidden = true;
+    const top = (holder(e.target) || el).getBoundingClientRect().top;
+    return { px: clamp(e.clientX, wr.left + 8, wr.right - 8) - wr.left, top: top - wr.top };
+  };
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (d.own) d.el.dispatchEvent(new Event('change', { bubbles: true }));
+    if (d.ring) $('#sizePop').hidden = true;
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const el = rangeOf(e.target);
+    if (!el || el.disabled || drag) return;
+    // a mouse on the bar itself: the browser drags it; we only show the circle
+    const own = e.pointerType !== 'mouse' || e.target !== el;
+    if (!own && !sizeIds.has(el.id)) return;
+    drag = { el, id: e.pointerId, own, ring: ringFor(el, e) };
+    if (own) {
+      e.preventDefault();
+      try { (holder(e.target) || el).setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      setVal(drag, e.clientX);
+    }
+    ringAt(drag);
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.own) { e.preventDefault(); setVal(drag, e.clientX); }
+  }, true);
+  document.addEventListener('input', (e) => { if (drag && e.target === drag.el && !drag.own) ringAt(drag); });
+  document.addEventListener('pointerup', end, true);
+  document.addEventListener('pointercancel', end, true);
+  // stop the browser's own touch handling on sliders (scrolling, its own knob drag that phones drop)
+  document.addEventListener('touchstart', (e) => { if (e.cancelable && rangeOf(e.target)) e.preventDefault(); }, { passive: false });
+}
+
 function setupPanel() {
   setupSnapToZero();
   $('#toolRevert').addEventListener('click', revertTool);
@@ -3011,6 +3081,7 @@ function setupPanel() {
   }, 0);
   document.addEventListener('pointerup', endSliding);
   document.addEventListener('pointercancel', endSliding);
+  setupTouchSliders();
   // left panels: click a button to open its panel, click it again to close it
   for (const b of $$('[data-panel]')) {
     b.addEventListener('click', () => {
@@ -4935,14 +5006,14 @@ let gesture = null;
 
 // ---- quick size change: right-click (mouse) or press and hold (touch), then slide left/right
 const hasBrushSize = () => !!state.doc && !state.compare && (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch');
-function showSizePop(g) {
+function showSizePop(g, text) {
   const pop = $('#sizePop'), size = curBrushSize();
   pop.hidden = false;
   pop.style.left = `${g.px}px`;
   pop.style.top = `${g.py}px`;
   const ring = pop.firstElementChild, label = pop.lastElementChild;
   ring.style.width = ring.style.height = `${size}px`;
-  label.textContent = `Size ${size}   ◂ slide ▸`;
+  label.textContent = text || `Size ${size}   ◂ slide ▸`;
   // label above the circle, or below it when there is no room at the top
   label.style.top = g.py - size / 2 - 44 < 0 ? `${size / 2 + 10}px` : `${-size / 2 - 40}px`;
 }
