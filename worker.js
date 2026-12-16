@@ -27,15 +27,14 @@ async function getWebGPUAdapter() {
 
 // Decide which version of the model to use.
 // fp32 = full quality (~176 MB), fp16 = same quality on GPU (~88 MB), q8 = smaller (~44 MB).
-async function buildOptions(quality) {
-  const adapter = await getWebGPUAdapter();
+async function buildOptions(quality, wasmOnly) {
+  const adapter = isMobile || wasmOnly ? null : await getWebGPUAdapter();
   const list = [];
   // MODNet is small, so always the full-quality version (q8 blurs a small model's edges).
-  if (isMobile) {
-    if (adapter && quality !== 'fast') list.push(['webgpu', 'fp32']);
-    list.push(['wasm', 'fp32']);
-    return list;
-  }
+  // Phones: processor only. Phone graphics cards could hang the AI forever (no answer, no error),
+  // which left Remove background and Keep background still loading endlessly.
+  if (isMobile) return [['wasm', 'fp32']];
+  if (wasmOnly) { list.push(['wasm', 'q8']); return list; }
   if (adapter && quality !== 'fast') {
     list.push(['webgpu', adapter.features.has('shader-f16') ? 'fp16' : 'fp32']);
   }
@@ -68,8 +67,8 @@ async function loadOption() {
   throw new Error('The background model could not be loaded in this browser.' + (why ? ` (${why.slice(0, 140)})` : ''));
 }
 
-async function load(quality) {
-  options = await buildOptions(quality);
+async function load(quality, wasmOnly) {
+  options = await buildOptions(quality, wasmOnly);
   optionIndex = 0;
   // MODNet brings its own settings (shortest side 512, keeps the photo's shape).
   processor = isMobile ? await AutoProcessor.from_pretrained(MODEL_ID) : await AutoProcessor.from_pretrained(MODEL_ID, {
@@ -140,7 +139,7 @@ let loading = null;
 self.onmessage = async (e) => {
   const m = e.data;
   if (m.type === 'load') {
-    loading = load(m.quality);
+    loading = load(m.quality, m.wasmOnly);
     try {
       const info = await loading;
       self.postMessage({ type: 'ready', info });

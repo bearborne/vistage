@@ -211,18 +211,44 @@ const ai = {
   ready: null,
   pending: new Map(),
   nextId: 1,
+  wasmOnly: false, // set after the AI went silent once: the restart skips the graphics card
+  beat: 0,          // when the worker last said anything
+  watch: 0,
   start(quality) {
     if (this.worker) this.worker.terminate();
+    clearInterval(this.watch);
     for (const p of this.pending.values()) p.reject(new Error('The model was restarted.'));
     this.pending.clear();
     for (const k of Object.keys(modelFiles)) delete modelFiles[k];
     setAiStatus('Model: loading…');
-    this.worker = new Worker('worker.js?v=64', { type: 'module' }); // ?v: never an old cached worker with a new page
+    this.worker = new Worker('worker.js?v=65', { type: 'module' }); // ?v: never an old cached worker with a new page
+    let loaded = false;
+    this.beat = Date.now();
     this.ready = new Promise((resolve, reject) => {
+      // Watchdog: a download sends news every moment, so a long silence while loading or working
+      // means the AI hung (seen on phones). Then stop it, so nothing loads endlessly.
+      const worker = this.worker;
+      this.watch = setInterval(() => {
+        if (this.worker !== worker) return clearInterval(this.watch);
+        if (loaded && !this.pending.size) return;
+        if (Date.now() - this.beat < AI_STALL) return;
+        clearInterval(this.watch);
+        worker.terminate();
+        this.worker = null;
+        setAiStatus('Model: failed', 'err');
+        const err = new Error('The background AI stopped answering. Try again; if it keeps happening, reopen the app.');
+        err.stalled = true;
+        for (const p of this.pending.values()) p.reject(err);
+        this.pending.clear();
+        reject(err);
+        if (!this.wasmOnly) { this.wasmOnly = true; if (!loaded) this.start(quality); } // retry the safe way
+      }, 2000);
       this.worker.onmessage = (e) => {
+        this.beat = Date.now();
         const m = e.data;
         if (m.type === 'progress') onModelProgress(m);
         else if (m.type === 'ready') {
+          loaded = true;
           setAiStatus('Model: ready', 'ok');
           $('#aiInfo').textContent = 'Model: ' + m.info;
           resolve();
@@ -251,10 +277,20 @@ const ai = {
       };
     });
     this.ready.catch(() => {});
-    this.worker.postMessage({ type: 'load', quality });
+    this.worker.postMessage({ type: 'load', quality, wasmOnly: this.wasmOnly });
   },
   // img: { data (RGBA bytes), width, height }. Only read, never changed, so no copy is needed.
+  // If the AI hangs the first time, it is restarted the safe way and asked once more.
   async run(img) {
+    try {
+      return await this.runOnce(img);
+    } catch (err) {
+      if (!err.stalled || this.retried) throw err;
+      this.retried = true;
+      return this.runOnce(img);
+    }
+  },
+  async runOnce(img) {
     if (!this.worker) this.start(state.aiQuality);
     await this.ready;
     const id = this.nextId++;
@@ -266,12 +302,14 @@ const ai = {
       const want = img.width * img.height;
       this.pending.set(id, { reject, resolve: (mask) => mask.length === want ? resolve(mask)
         : reject(new Error('The app was half updated. Close it and open it again.')) });
+      this.beat = Date.now();
       this.worker.postMessage({ type: 'run', id, width: small.width, height: small.height,
         outW: img.width, outH: img.height, buffer }, [buffer]);
     });
   },
 };
 const AI_SIZE = 1024; // the background model's input size
+const AI_STALL = 60000; // no word from the AI this long = it hung
 // Shrink RGBA pixels to at most max x max by averaging (each side on its own, as the model stretches
 // to a square anyway). Returns a new small copy; the source is only read.
 function shrinkForAI(src, W, H, max) {
