@@ -4,8 +4,12 @@ import { AutoModel, AutoProcessor, RawImage, env } from 'https://cdn.jsdelivr.ne
 
 env.allowLocalModels = false; // always load the model from Hugging Face (then it is cached by the browser)
 
-const MODEL_ID = 'briaai/RMBG-1.4'; // BRIA RMBG-1.4: free for non-commercial use only
 const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(self.navigator.userAgent);
+// Phones: MODNet (Apache 2.0), made for people photos: 26 MB and far less memory than RMBG,
+// which on a phone added up with the other AIs and closed the app.
+// Computers: BRIA RMBG-1.4 (free for non-commercial use only), sharper on odd edges.
+const MODEL_ID = isMobile ? 'Xenova/modnet' : 'briaai/RMBG-1.4';
+const MODEL_NAME = isMobile ? 'MODNet' : 'RMBG-1.4';
 
 let model = null;
 let processor = null;
@@ -26,6 +30,12 @@ async function getWebGPUAdapter() {
 async function buildOptions(quality) {
   const adapter = await getWebGPUAdapter();
   const list = [];
+  // MODNet is small, so always the full-quality version (q8 blurs a small model's edges).
+  if (isMobile) {
+    if (adapter && quality !== 'fast') list.push(['webgpu', 'fp32']);
+    list.push(['wasm', 'fp32']);
+    return list;
+  }
   if (adapter && quality !== 'fast') {
     list.push(['webgpu', adapter.features.has('shader-f16') ? 'fp16' : 'fp32']);
   }
@@ -42,12 +52,12 @@ async function loadOption() {
     if (model) { try { await model.dispose(); } catch {} model = null; }
     try {
       model = await AutoModel.from_pretrained(MODEL_ID, {
-        config: { model_type: 'custom' },
+        ...(isMobile ? {} : { config: { model_type: 'custom' } }),
         device,
         dtype,
         progress_callback: (p) => self.postMessage({ type: 'progress', ...p }),
       });
-      return `${device === 'webgpu' ? 'graphics card (WebGPU)' : 'processor (WASM)'}, ${dtype}`;
+      return `${MODEL_NAME} on the ${device === 'webgpu' ? 'graphics card (WebGPU)' : 'processor (WASM)'}, ${dtype}`;
     } catch (err) {
       console.warn(`Could not load model on ${device}/${dtype}:`, err);
       lastErr = err;
@@ -61,7 +71,8 @@ async function loadOption() {
 async function load(quality) {
   options = await buildOptions(quality);
   optionIndex = 0;
-  processor = await AutoProcessor.from_pretrained(MODEL_ID, {
+  // MODNet brings its own settings (shortest side 512, keeps the photo's shape).
+  processor = isMobile ? await AutoProcessor.from_pretrained(MODEL_ID) : await AutoProcessor.from_pretrained(MODEL_ID, {
     config: {
       do_normalize: true,
       do_pad: false,
@@ -78,7 +89,7 @@ async function load(quality) {
   return loadOption();
 }
 
-// Smoothly resize the model's 1024x1024 mask to the photo's size.
+// Smoothly resize the model's mask (1024x1024, or about 512 on the short side for MODNet) to the photo's size.
 function resizeMask(src, sw, sh, dw, dh) {
   const out = new Uint8Array(dw * dh);
   const sx = sw / dw, sy = sh / dh;

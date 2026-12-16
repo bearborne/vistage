@@ -217,14 +217,14 @@ const ai = {
     this.pending.clear();
     for (const k of Object.keys(modelFiles)) delete modelFiles[k];
     setAiStatus('Model: loading…');
-    this.worker = new Worker('worker.js?v=61', { type: 'module' }); // ?v: never an old cached worker with a new page
+    this.worker = new Worker('worker.js?v=64', { type: 'module' }); // ?v: never an old cached worker with a new page
     this.ready = new Promise((resolve, reject) => {
       this.worker.onmessage = (e) => {
         const m = e.data;
         if (m.type === 'progress') onModelProgress(m);
         else if (m.type === 'ready') {
           setAiStatus('Model: ready', 'ok');
-          $('#aiInfo').textContent = 'Running on: ' + m.info;
+          $('#aiInfo').textContent = 'Model: ' + m.info;
           resolve();
         } else if (m.type === 'load-error') {
           setAiStatus('Model: failed', 'err');
@@ -3362,6 +3362,8 @@ function setupPanel() {
   $('#settingsBtn').addEventListener('click', () => $('#settingsDlg').showModal());
   $('#settingsClose').addEventListener('click', () => $('#settingsDlg').close());
   $('#aiQuality').value = state.aiQuality;
+  // Phones always use the small people model (MODNet), so the size choice is only for computers.
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) $('#aiQuality').hidden = true;
   $('#aiQuality').addEventListener('change', (e) => {
     state.aiQuality = e.target.value;
     localStorage.setItem('aiQuality', state.aiQuality);

@@ -37,4 +37,5 @@ Then open http://localhost:8000.
 
 ## License note
 
-The AI model is [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4). It is free for **non-commercial use only**: no ads, no payments, no paid client work.
+The background AI on computers is [BRIA RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4). It is free for **non-commercial use only**: no ads, no payments, no paid client work.
+On phones it is [MODNet](https://huggingface.co/Xenova/modnet) (Apache 2.0), a small model made for people photos.
