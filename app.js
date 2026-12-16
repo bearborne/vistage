@@ -2308,6 +2308,21 @@ function setPhoto(doc, data) {
   doc.blurCache = null; doc.monoCache = null; doc.detailCache = null; doc.bgAdjCache = null;
 }
 
+const PHONE = matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory || 8) <= 4;
+const HISTORY_BUDGET = (PHONE ? 200 : 800) * 1024 * 1024;
+// The memory the undo steps' pixel copies take (a copy shared by several steps counts once).
+function historyBytes() {
+  const seen = new Set();
+  let n = 0;
+  for (const h of history.stack) {
+    for (const a of [h.photo, h.mask, h.aiMask, h.subj]) {
+      if (!a || !a.byteLength || seen.has(a)) continue;
+      seen.add(a);
+      n += a.byteLength;
+    }
+  }
+  return n;
+}
 function pushHistory() {
   if (!state.doc) return;
   const snap = snapshot();
@@ -2316,6 +2331,10 @@ function pushHistory() {
   history.stack = history.stack.slice(0, history.index + 1);
   history.stack.push(snap);
   if (history.stack.length > 40) history.stack.shift();
+  // Each step that changed pixels keeps its own copy of the photo (~30 MB for a big one). A phone
+  // runs out of memory long before 40 of those (the app slows down, then closes), so the oldest
+  // steps go once the copies add up to more than the budget. At least the last 2 steps stay.
+  while (history.stack.length > 2 && historyBytes() > HISTORY_BUDGET) history.stack.shift();
   history.index = history.stack.length - 1;
   updateHistoryButtons();
 }
@@ -6221,6 +6240,40 @@ function keepRemember(doc, photo, person) {
   (doc.keepMap ||= new WeakMap()).set(photo, person);
 }
 
+// The fill AI at most `lim` pixels on the long side: a full-size crop (a whole person on a big photo)
+// takes more memory than a phone has and closes the app. Shrinks, fills, and scales the result back up.
+async function fillScaled(cw, ch, rgba, hole, lim) {
+  const k = Math.min(1, lim / Math.max(cw, ch));
+  if (k >= 1) {
+    const res = await fillAI.call({ type: 'inpaint', width: cw, height: ch, rgba: rgba.buffer, hole: hole.buffer }, [rgba.buffer, hole.buffer]);
+    return new Uint8ClampedArray(res.result);
+  }
+  const w = Math.max(1, Math.round(cw * k)), h = Math.max(1, Math.round(ch * k));
+  const shrink = (data) => {
+    const big = makeCanvas(cw, ch);
+    big.getContext('2d').putImageData(new ImageData(data, cw, ch), 0, 0);
+    const c = makeCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(big, 0, 0, w, h);
+    big.width = big.height = 1; // free it now
+    return x.getImageData(0, 0, w, h).data;
+  };
+  const small = shrink(rgba);
+  const hm = new Uint8ClampedArray(cw * ch * 4);
+  for (let i = 0; i < cw * ch; i++) hm[i * 4 + 3] = hole[i];
+  const hs = shrink(hm), sh = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) sh[i] = hs[i * 4 + 3] > 0 ? 255 : 0; // any part of a hole stays a hole
+  const res = await fillAI.call({ type: 'inpaint', width: w, height: h, rgba: small.buffer, hole: sh.buffer }, [small.buffer, sh.buffer]);
+  const sc = makeCanvas(w, h);
+  sc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(res.result), w, h), 0, 0);
+  const big = makeCanvas(cw, ch), bx = big.getContext('2d', { willReadFrequently: true });
+  bx.imageSmoothingQuality = 'high';
+  bx.drawImage(sc, 0, 0, cw, ch);
+  const out = bx.getImageData(0, 0, cw, ch).data;
+  big.width = big.height = 1;
+  return out;
+}
+
 // The photo with the person removed and the gap filled in by the fill AI.
 async function makeBgPlate(W, H, photo, person) {
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
@@ -6249,8 +6302,7 @@ async function makeBgPlate(W, H, photo, person) {
   for (let i = 0; i < soft.length; i++) hole[i] = soft[i] > 4 ? 255 : 0;
   const rgba = new Uint8ClampedArray(cw * ch * 4);
   for (let y = 0; y < ch; y++) rgba.set(photo.subarray(((y + cy0) * W + cx0) * 4, ((y + cy0) * W + cx1) * 4), y * cw * 4);
-  const res = await fillAI.call({ type: 'inpaint', width: cw, height: ch, rgba: rgba.buffer, hole: hole.buffer }, [rgba.buffer, hole.buffer]);
-  const out = new Uint8ClampedArray(res.result);
+  const out = await fillScaled(cw, ch, rgba, hole, 1024);
   for (let y = 0; y < ch; y++) {
     for (let x = 0; x < cw; x++) {
       const i = y * cw + x;
@@ -6595,24 +6647,23 @@ function sculptPrevStart(s) {
   bx0 = clamp(Math.floor(bx0), 0, cw); by0 = clamp(Math.floor(by0), 0, ch);
   bx1 = clamp(Math.ceil(bx1), 0, cw); by1 = clamp(Math.ceil(by1), 0, ch);
   if (bx1 - bx0 < 2 || by1 - by0 < 2) return null;
-  // "Keep background still": the person mask and the filled-in background, at the cover's size
+  // "Keep background still": the person mask and the filled-in background, sampled straight onto
+  // the cover (no full-size copies: on a phone those take too much memory)
   let person = null, plate = null;
   if (s.keep) {
-    const W = s.W, H = s.H, kp = s.keep.person;
-    const pm = new ImageData(W, H);
-    for (let i = 0; i < W * H; i++) pm.data[i * 4 + 3] = kp[i];
-    const toCover = (img) => {
-      const full = makeCanvas(W, H);
-      full.getContext('2d').putImageData(img, 0, 0);
-      const c = makeCanvas(cw, ch), cx = c.getContext('2d', { willReadFrequently: true });
-      cx.setTransform(M);
-      cx.drawImage(full, 0, 0);
-      return cx.getImageData(0, 0, cw, ch).data;
-    };
-    const pa = toCover(pm);
+    const W = s.W, H = s.H, kp = s.keep.person, pl32 = new Uint32Array(s.keep.plate.buffer, s.keep.plate.byteOffset, W * H);
     person = new Uint8Array(cw * ch);
-    for (let i = 0; i < cw * ch; i++) person[i] = pa[i * 4 + 3];
-    plate = new Uint32Array(toCover(new ImageData(s.keep.plate, W, H)).buffer);
+    plate = new Uint32Array(cw * ch);
+    // only in the changed part (moved pixels come from inside it too)
+    for (let y = by0; y < by1; y++) {
+      for (let x = bx0; x < bx1; x++) {
+        const X = (Mi.a * x + Mi.c * y + Mi.e) | 0, Y = (Mi.b * x + Mi.d * y + Mi.f) | 0;
+        if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const i = y * cw + x, j = Y * W + X;
+        person[i] = kp[j];
+        plate[i] = pl32[j];
+      }
+    }
   }
   let el = sculptCover;
   if (!el) {
@@ -6634,8 +6685,8 @@ function sculptPrevDraw() {
   const kind = sculpt.rafKind, s = kind && sculpt.sess[kind];
   if (!s || s.doc !== state.doc) return;
   const P = s.prev || (s.prev = sculptPrevStart(s));
-  if (!P) { s.prev = null; return sculptSchedule(kind); } // photo not on screen: the old way
-  s.dirty = true;
+  s.dirty = true; // letting go draws the real change
+  if (!P) { s.prev = null; return; } // photo not on screen: nothing to show until then
   const handles = sculptHandles(s, sculpt.values[kind]);
   const [bx0, by0, bx1, by1] = P.box, bw = bx1 - bx0, bh = by1 - by0;
   const { M, Mi, src, out32, cw, person, plate } = P;
