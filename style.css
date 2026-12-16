@@ -276,9 +276,8 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 }
 .viewbar .opt { flex-wrap: nowrap; white-space: nowrap; }
 .viewbar .optionsbar[hidden] { display: none; }
-#compareBtn, #peekBtn, #closePhotoBtn { flex: none; width: 34px; height: 32px; padding: 0; justify-content: center; }
-#closePhotoBtn { margin-left: 4px; }
-#closePhotoBtn:hover { color: #ff8a80; border-color: #ff8a80; }
+#closePhotoBtn:hover { color: #ff8a80; }
+#closePhotoBtn[hidden] { display: none; }
 .viewbar .obtn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
 
 .zoombar {
@@ -288,6 +287,11 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 }
 .zoombar button { border: 0; background: none; height: 30px; min-width: 30px; border-radius: 6px; cursor: pointer; font-size: 16px; }
 .zoombar button:hover { background: var(--surface-2); }
+.zoombar .zbIcon { display: inline-flex; align-items: center; justify-content: center; color: inherit; }
+.zoombar .zbIcon .ico { width: 18px; height: 18px; }
+.zoombar .zbIcon:disabled { opacity: .4; cursor: default; }
+.zoombar .zbIcon.active { background: var(--accent-soft); color: var(--accent); }
+.zbSep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
 #zoomReset { font-size: 12px; min-width: 52px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 16, 26, .7); backdrop-filter: blur(2px); z-index: 5; padding: 20px; }
@@ -551,7 +555,7 @@ dialog .hint { margin-top: 12px; }
   .toolbar { order: 10; flex-basis: 100%; padding: 4px 0 6px; border-top: 1px solid var(--line); }
   .toolbar button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; height: auto; padding: 5px 2px; font-size: 10px; }
   .toolbar button span { display: inline; }
-  .toolSpacer { display: none; }
+  .toolSpacer { display: block; } /* with the spacer after it, the X sits in the middle of the top row */
   /* keep logo, open, undo/redo, batch, settings and Download on one line */
   .brand { margin-right: 2px; }
   .topbar > .divider { display: none; }
@@ -559,7 +563,7 @@ dialog .hint { margin-top: 12px; }
   .brandName, .tbtn .lbl { display: none; }
   .tbtn { padding: 0 9px; }
   /* top-row buttons are icons only here: let them shrink a little so they all stay on one line */
-  .topbar > .tbtn { flex: 0 1 36px; min-width: 28px; width: auto; padding: 0; justify-content: center; }
+  .topbar > .tbtn { flex: 1 1 28px; max-width: 36px; min-width: 26px; width: auto; padding: 0; justify-content: center; }
   .topbar > .tbtn.primary { margin-left: 2px; }
   .workspace {
     grid-template-columns: 1fr;
@@ -718,8 +722,6 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
 .viewbar .field { gap: 6px; font-size: 12px; }
 .viewbar .divider { height: 20px; }
 .viewbar .switch { transform: scale(.85); }
-#compareBtn, #peekBtn, #closePhotoBtn { width: 28px; height: 26px; }
-#compareBtn .ico, #peekBtn .ico, #closePhotoBtn .ico { width: 16px; height: 16px; }
 
 /* The picked tool's main slider floats along the bottom edge of the photo */
 .photoSliders {
@@ -746,9 +748,8 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
   .viewbar .miniSeg button { padding: 3px 6px; font-size: 11px; }
   .viewbar .ico.sm, .viewbar .miniSeg .ico.sm { width: 12px; height: 12px; }
   .viewbar .sizeBtn { width: 26px; height: 26px; font-size: 10px; }
-  #compareBtn, #peekBtn, #closePhotoBtn { width: 26px; height: 24px; }
-  /* left of the zoom buttons */
-  .photoSliders { left: 10px; bottom: 10px; transform: none; width: auto; right: 140px; min-width: 0; }
+  /* the zoom bar (with Before/After) is wide here: the slider gets its own line above it */
+  .photoSliders { left: 10px; bottom: 54px; transform: none; width: auto; right: 10px; min-width: 0; }
   .photoSlider { height: 34px; padding: 0 10px; gap: 8px; font-size: 11px; }
   .photoSlider output { min-width: 38px; font-size: 11px; }
 }

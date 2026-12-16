@@ -2421,6 +2421,7 @@ async function openFile(file) {
     $('#optionsbar').hidden = false;
     $('#viewbar').hidden = false;
     $('#zoombar').hidden = false;
+    $('#closePhotoBtn').hidden = false;
     $('#photoSliders').hidden = false;
     $('#downloadBtn2').disabled = false;
     $('#compareBtn').disabled = false;
@@ -2524,6 +2525,7 @@ function closePhoto() {
   $('#optionsbar').hidden = true;
   $('#viewbar').hidden = true;
   $('#zoombar').hidden = true;
+  $('#closePhotoBtn').hidden = true;
   $('#photoSliders').hidden = true;
   $('#downloadBtn2').disabled = true;
   $('#compareBtn').disabled = true;
@@ -5177,9 +5179,11 @@ function setupPointer() {
 
   // Touch on the editor never drags the page: only the editor's own gestures act.
   // (Lists and panels with their own scrollbars still scroll normally.)
-  $('.stage').addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  // Sliders are left alone: blocking their touchmove stops the knob from moving on phones.
+  const isSlider = (t) => t instanceof Element && t.matches('input[type="range"]');
+  $('.stage').addEventListener('touchmove', (e) => { if (e.cancelable && !isSlider(e.target)) e.preventDefault(); }, { passive: false });
   document.addEventListener('touchmove', (e) => {
-    if (!e.cancelable) return;
+    if (!e.cancelable || isSlider(e.target)) return;
     for (let el = e.target; el && el !== document.body; el = el.parentElement) {
       const cs = getComputedStyle(el);
       if ((/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight) ||

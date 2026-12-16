@@ -71,6 +71,8 @@
       <symbol id="i-filters" viewBox="0 0 24 24"><circle cx="9" cy="9" r="6"/><circle cx="15" cy="9" r="6"/><circle cx="12" cy="15" r="6"/></symbol>
       <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/></symbol>
       <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+      <symbol id="i-len" viewBox="0 0 24 24"><path d="M6 3h12M6 21h12"/><path d="M12 6.5v11"/><path d="m9 9 3-3 3 3M9 15l3 3 3-3"/></symbol>
+      <symbol id="i-wid" viewBox="0 0 24 24"><path d="M3 6v12M21 6v12"/><path d="M6.5 12h11"/><path d="m9 9-3 3 3 3M15 9l3 3-3 3"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
       <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="9" y="8" width="6" height="8" rx="1"/></symbol>
       <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M9 7 3 17h6z"/><path d="M15 7l6 10h-6z"/></symbol>
@@ -104,6 +106,7 @@
       <button data-tool="retouch" title="Retouch skin: smooth, blemishes, dark circles, shine (U)"><svg class="ico"><use href="#i-retouch"/></svg><span>Retouch</span></button>
       <button data-tool="stretch" title="Make a part longer or wider (T)"><svg class="ico"><use href="#i-stretch"/></svg><span>Stretch</span></button>
     </nav>
+    <button id="closePhotoBtn" class="tbtn icon" title="Close this photo" aria-label="Close this photo" hidden><svg class="ico"><use href="#i-close"/></svg></button>
 
     <div class="spacer"></div>
 
@@ -161,6 +164,9 @@
         </div>
 
         <div class="zoombar" id="zoombar" hidden>
+          <button id="compareBtn" class="zbIcon" title="Before / after: show the original next to the result" aria-label="Before / after" disabled><svg class="ico"><use href="#i-compare"/></svg></button>
+          <button id="peekBtn" class="zbIcon" title="Hold to see the whole original photo" aria-label="Hold to see the original" disabled><svg class="ico"><use href="#i-eye"/></svg></button>
+          <span class="zbSep"></span>
           <button id="zoomOut" title="Zoom out (−)">−</button>
           <button id="zoomReset" title="Fit to screen (0)">100%</button>
           <button id="zoomIn" title="Zoom in (+)">+</button>
@@ -296,10 +302,10 @@
 
           <div class="opt" data-tools="stretch">
             <span class="miniSeg" title="Stretch the section up and down, or side to side">
-              <button data-sdir="v">↕ Length</button>
-              <button data-sdir="h">↔ Width</button>
+              <button data-sdir="v" title="Length: stretch up and down" aria-label="Length"><svg class="ico sm"><use href="#i-len"/></svg></button>
+              <button data-sdir="h" title="Width: stretch side to side" aria-label="Width"><svg class="ico sm"><use href="#i-wid"/></svg></button>
             </span>
-            <span class="field" title="Fade the stretch in and out at the lines, so there is no visible bend">Smooth edges <label class="switch"><input type="checkbox" id="stretchSmooth" checked><span></span></label></span>
+            <span class="field" title="Fade the stretch in and out at the lines, so there is no visible bend">Smooth <label class="switch"><input type="checkbox" id="stretchSmooth" checked><span></span></label></span>
             <button class="obtn" id="stretchReset" title="Put the section back to how it was"><svg class="ico sm"><use href="#i-reset"/></svg>Reset</button>
             <span class="tip" data-sdir-tip="v">Drag the two lines around a part (like the legs), or drag the yellow part to move it. Then slide to make it longer or shorter.</span>
             <span class="tip" data-sdir-tip="h">Drag the two lines around a part, or drag the yellow part to move it. Then slide to make it wider or narrower.</span>
@@ -310,17 +316,6 @@
           </div>
 
         </div>
-        <span class="divider vbDivider"></span>
-        <button id="compareBtn" class="obtn iconOnly" title="Before / after: show the original next to the result" aria-label="Before / after" disabled>
-          <svg class="ico"><use href="#i-compare"/></svg>
-        </button>
-        <button id="peekBtn" class="obtn iconOnly" title="Hold to see the whole original photo" aria-label="Hold to see the original" disabled>
-          <svg class="ico"><use href="#i-eye"/></svg>
-        </button>
-        <span class="divider vbDivider"></span>
-        <button id="closePhotoBtn" class="obtn iconOnly" title="Close this photo" aria-label="Close this photo">
-          <svg class="ico"><use href="#i-close"/></svg>
-        </button>
       </div>
     </section>
 
