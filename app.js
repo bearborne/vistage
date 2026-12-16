@@ -2705,6 +2705,7 @@ const adjPath = (key) =>
   key.startsWith('adj.') && key !== 'adj.harmonize' && state.s.adjTarget === 'bg' ? 'adjBg.' + key.slice(4) : key;
 
 function syncUI() {
+  keepResetCheck();
   const s = state.s;
   // Leaving the Shape panel with a moved crop box crops the photo.
   if (state.cropBox && (state.panel !== 'shape' || !state.doc)) {
@@ -6345,7 +6346,18 @@ async function findFacePoints(doc) {
 // The person mask is your cutout if you made one; if not, the background AI finds the person
 // without cutting the photo out. It is only used to move the person while the background stays. Where the person gets smaller, the
 // fill AI's "background without the person" (the plate) shows through.
-const keepBg = { on: localStorage.getItem('keepBgOn') === '1', busy: null }; // off unless you switched it on
+// Always starts off; it turns itself off again on a new panel, tool or photo (keepResetCheck).
+const keepBg = { on: false, busy: null, cancel: null, where: null };
+// Called from syncUI: if the panel, tool or photo changed, switch "Keep background still" off
+// (and stop its setup), so it never runs alongside the Face / Body finder.
+function keepResetCheck() {
+  const where = `${state.panel}|${state.tool}`;
+  if (keepBg.where === where && keepBg.doc === state.doc) return;
+  keepBg.where = where;
+  keepBg.doc = state.doc;
+  if (keepBg.busy && keepBg.cancel) keepBg.cancel();
+  else if (keepBg.on) setKeepBg(false);
+}
 
 // The person mask for the photo as it is now, and the plate; null if not made yet.
 function keepFor(doc) {
@@ -6449,11 +6461,17 @@ function keepPrepare() {
     if (keepBg.job !== job) return;
     keepBg.job = null;
     stop();
-    toast(msg, true);
+    if (msg) toast(msg, true);
     setKeepBg(false);
   };
   busyCancel = () => giveUp('Stopped. "Keep background still" is off; Reshape moves the whole photo.');
+  keepBg.cancel = () => giveUp(null); // quiet stop: a new panel, tool or photo
   const work = (async () => {
+    // The Face / Body finder first: two AIs at once is too much for a phone.
+    while (sculpt.detecting.face || sculpt.detecting.body) {
+      await new Promise((r) => setTimeout(r, 150));
+      if (keepBg.job !== job) return;
+    }
     const photo = doc.origData, W = doc.W, H = doc.H;
     // Already cut out (Remove background, Erase, Restore)? Then the cutout is the person mask.
     // Otherwise the background AI finds the person, without cutting anything out.
@@ -6537,7 +6555,6 @@ async function personFromSegmenter(doc) {
 
 function setKeepBg(on) {
   keepBg.on = on;
-  localStorage.setItem('keepBgOn', on ? '1' : '0');
   // face and body sliders start again from the photo as it is now
   sculpt.sess.face = sculpt.sess.body = null;
   keepSyncUI();
