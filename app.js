@@ -1290,6 +1290,7 @@ function drawFrame() {
   if (state.peek) drawPeek(vctx, doc, state.s, ow, oh);
   else if (state.compare) drawCompare(vctx, doc, state.s, ow, oh);
   updateExportInfo();
+  if (sculpt.coverOff) { sculpt.coverOff = false; sculptPrevEnd(); }
 }
 
 // ---------------------------------------------------------------- crop (Shape panel)
@@ -5848,6 +5849,8 @@ const sculpt = {
   dragging: false,
   picking: false,
   raf: 0,
+  prevRaf: 0, // the drag preview's next frame
+  coverOff: false,
   rafKind: null,
 };
 
@@ -6557,6 +6560,143 @@ function sculptApply() {
   requestSubject([x0, y0, x1, y1], !sculpt.dragging); // the background blur catches up on letting go
 }
 
+// ---- drag preview (Face / Body)
+// Warping the full-size photo on every slider move is far too slow on a phone. While a slider is
+// dragged, a screen-sized copy of the picture is warped instead and shown on a canvas laid over
+// the photo; letting go does the real warp once and removes the cover.
+let sculptCover = null;
+function sculptPrevStart(s) {
+  const r = view.getBoundingClientRect();
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const L = Math.max(r.left, 0), T = Math.max(r.top, 0), R = Math.min(r.right, vw), Bt = Math.min(r.bottom, vh);
+  if (R - L < 4 || Bt - T < 4 || !r.width || !r.height) return null;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = Math.round((R - L) * dpr), ch = Math.round((Bt - T) * dpr);
+  // view pixel -> cover pixel
+  const kx = view.width / r.width, ky = view.height / r.height;
+  const sx0 = (L - r.left) * kx, sy0 = (T - r.top) * ky, sw = (R - L) * kx, sh = (Bt - T) * ky;
+  const snap = makeCanvas(cw, ch), sctx = snap.getContext('2d', { willReadFrequently: true });
+  sctx.drawImage(view, sx0, sy0, sw, sh, 0, 0, cw, ch);
+  const src = sctx.getImageData(0, 0, cw, ch);
+  // photo pixel -> cover pixel
+  const t = makeCanvas(1, 1).getContext('2d');
+  t.scale(cw / sw, ch / sh);
+  t.translate(-sx0, -sy0);
+  applySubjectTransform(t, s.doc, state.s, view.width, view.height);
+  t.translate(-s.W / 2, -s.H / 2);
+  const M = t.getTransform(), Mi = M.inverse();
+  // the changed part, on the cover
+  const [x0, y0, x1, y1] = s.region;
+  let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+  for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
+    const p = M.transformPoint(new DOMPoint(x, y));
+    bx0 = Math.min(bx0, p.x); by0 = Math.min(by0, p.y); bx1 = Math.max(bx1, p.x); by1 = Math.max(by1, p.y);
+  }
+  bx0 = clamp(Math.floor(bx0), 0, cw); by0 = clamp(Math.floor(by0), 0, ch);
+  bx1 = clamp(Math.ceil(bx1), 0, cw); by1 = clamp(Math.ceil(by1), 0, ch);
+  if (bx1 - bx0 < 2 || by1 - by0 < 2) return null;
+  // "Keep background still": the person mask and the filled-in background, at the cover's size
+  let person = null, plate = null;
+  if (s.keep) {
+    const W = s.W, H = s.H, kp = s.keep.person;
+    const pm = new ImageData(W, H);
+    for (let i = 0; i < W * H; i++) pm.data[i * 4 + 3] = kp[i];
+    const toCover = (img) => {
+      const full = makeCanvas(W, H);
+      full.getContext('2d').putImageData(img, 0, 0);
+      const c = makeCanvas(cw, ch), cx = c.getContext('2d', { willReadFrequently: true });
+      cx.setTransform(M);
+      cx.drawImage(full, 0, 0);
+      return cx.getImageData(0, 0, cw, ch).data;
+    };
+    const pa = toCover(pm);
+    person = new Uint8Array(cw * ch);
+    for (let i = 0; i < cw * ch; i++) person[i] = pa[i * 4 + 3];
+    plate = new Uint32Array(toCover(new ImageData(s.keep.plate, W, H)).buffer);
+  }
+  let el = sculptCover;
+  if (!el) {
+    el = sculptCover = document.createElement('canvas');
+    el.style.cssText = 'position:fixed;pointer-events:none;z-index:5;';
+    document.body.append(el);
+  }
+  el.width = cw; el.height = ch;
+  Object.assign(el.style, { left: L + 'px', top: T + 'px', width: R - L + 'px', height: Bt - T + 'px' });
+  const ctx = el.getContext('2d');
+  ctx.putImageData(src, 0, 0);
+  el.hidden = false;
+  const out = new ImageData(bx1 - bx0, by1 - by0);
+  return { ctx, src: new Uint32Array(src.data.buffer), out, out32: new Uint32Array(out.data.buffer), cw, ch, M, Mi, box: [bx0, by0, bx1, by1], person, plate };
+}
+
+function sculptPrevDraw() {
+  sculpt.prevRaf = 0;
+  const kind = sculpt.rafKind, s = kind && sculpt.sess[kind];
+  if (!s || s.doc !== state.doc) return;
+  const P = s.prev || (s.prev = sculptPrevStart(s));
+  if (!P) { s.prev = null; return sculptSchedule(kind); } // photo not on screen: the old way
+  s.dirty = true;
+  const handles = sculptHandles(s, sculpt.values[kind]);
+  const [bx0, by0, bx1, by1] = P.box, bw = bx1 - bx0, bh = by1 - by0;
+  const { M, Mi, src, out32, cw, person, plate } = P;
+  // for points on a coarse grid: where on the cover its colour comes from
+  const G = 4, gw = Math.ceil(bw / G) + 2, gh = Math.ceil(bh / G) + 2;
+  const Q = new Float32Array(gw * gh * 2), o = [0, 0], og = [0, 0];
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const cx = bx0 + gx * G, cy = by0 + gy * G;
+      const X = Mi.a * cx + Mi.c * cy + Mi.e, Y = Mi.b * cx + Mi.d * cy + Mi.f;
+      o[0] = o[1] = og[0] = og[1] = 0;
+      for (const h of handles) handleOffset(h, X, Y, h.gate ? og : o);
+      if (og[0] || og[1]) {
+        const f = s.free ? freeAt(s.free, X, Y) : 1;
+        o[0] += og[0] * f;
+        o[1] += og[1] * f;
+      }
+      const sx = X + o[0], sy = Y + o[1], i = (gy * gw + gx) * 2;
+      Q[i] = M.a * sx + M.c * sy + M.e;
+      Q[i + 1] = M.b * sx + M.d * sy + M.f;
+    }
+  }
+  const Wm = cw - 1, Hm = P.ch - 1;
+  for (let y = 0; y < bh; y++) {
+    const gyf = y / G, gyi = gyf | 0, fy = gyf - gyi;
+    for (let x = 0; x < bw; x++) {
+      const gxf = x / G, gxi = gxf | 0, fx = gxf - gxi;
+      const a = (gyi * gw + gxi) * 2, b = a + 2, c = a + gw * 2, d = c + 2;
+      let qx = (Q[a] * (1 - fx) + Q[b] * fx) * (1 - fy) + (Q[c] * (1 - fx) + Q[d] * fx) * fy;
+      let qy = (Q[a + 1] * (1 - fx) + Q[b + 1] * fx) * (1 - fy) + (Q[c + 1] * (1 - fx) + Q[d + 1] * fx) * fy;
+      qx = qx < 0 ? 0 : qx > Wm - 1 ? Wm - 1 : qx;
+      qy = qy < 0 ? 0 : qy > Hm - 1 ? Hm - 1 : qy;
+      const xi = qx | 0, yi = qy | 0, ex = qx - xi, ey = qy - yi;
+      const j = xi + yi * cw;
+      // blend the 4 nearest pixels (smooth edges, no shimmer while dragging)
+      const p0 = src[j], p1 = src[j + 1], p2 = src[j + cw], p3 = src[j + cw + 1];
+      const w0 = (1 - ex) * (1 - ey), w1 = ex * (1 - ey), w2 = (1 - ex) * ey, w3 = ex * ey;
+      const mix = ((((p0 & 255) * w0 + (p1 & 255) * w1 + (p2 & 255) * w2 + (p3 & 255) * w3) + 0.5) | 0)
+        | ((((p0 >>> 8 & 255) * w0 + (p1 >>> 8 & 255) * w1 + (p2 >>> 8 & 255) * w2 + (p3 >>> 8 & 255) * w3) + 0.5) | 0) << 8
+        | ((((p0 >>> 16 & 255) * w0 + (p1 >>> 16 & 255) * w1 + (p2 >>> 16 & 255) * w2 + (p3 >>> 16 & 255) * w3) + 0.5) | 0) << 16
+        | ((((p0 >>> 24) * w0 + (p1 >>> 24) * w1 + (p2 >>> 24) * w2 + (p3 >>> 24) * w3) + 0.5) | 0) << 24;
+      const i = (y + by0) * cw + x + bx0;
+      if (!person) { out32[y * bw + x] = mix; continue; }
+      // only the person moves; where it was, the filled-in background shows
+      const al = person[j], pp = person[i];
+      const still = pp > 32 ? plate[i] : src[i];
+      out32[y * bw + x] = al > 127 ? mix : still;
+    }
+  }
+  P.ctx.putImageData(P.out, bx0, by0);
+}
+
+function sculptPrevSchedule(kind) {
+  sculpt.rafKind = kind;
+  if (!sculpt.prevRaf) sculpt.prevRaf = requestAnimationFrame(sculptPrevDraw);
+}
+// The real picture is drawn: take the cover away.
+function sculptPrevEnd() {
+  if (sculptCover) sculptCover.hidden = true;
+}
+
 function sculptSchedule(kind) {
   sculpt.rafKind = kind;
   if (!sculpt.raf) sculpt.raf = requestAnimationFrame(sculptApply);
@@ -6565,9 +6705,15 @@ function sculptSchedule(kind) {
 // A slider was let go: this becomes one undo step.
 function sculptCommit(kind) {
   if (sculpt.raf) cancelAnimationFrame(sculpt.raf);
+  if (sculpt.prevRaf) cancelAnimationFrame(sculpt.prevRaf);
   sculpt.dragging = false;
   const s0 = sculpt.sess[kind];
-  if (sculpt.raf || (s0 && s0.rough) || (s0 && s0.out)) { sculpt.rafKind = kind; sculptApply(); } // final, smooth version
+  const moved = sculpt.prevRaf || (s0 && s0.dirty);
+  sculpt.prevRaf = 0;
+  if (s0) { s0.prev = null; s0.dirty = false; }
+  if (moved || sculpt.raf || (s0 && s0.rough) || (s0 && s0.out)) { sculpt.rafKind = kind; sculptApply(); } // final, smooth version
+  sculpt.coverOff = true; // the cover goes once the real picture is drawn
+  requestRender();
   const s = sculpt.sess[kind], doc = state.doc;
   if (!s || !doc) return;
   doc.origMean = meanColor(doc.origData);
@@ -6672,7 +6818,7 @@ function setupSculpt() {
       } else sculpt.values[kind][key] = v;
       updateOutput(el);
       sculpt.dragging = true;
-      sculptSchedule(kind);
+      sculptPrevSchedule(kind);
     });
     el.addEventListener('change', () => { if (sculpt.sess[kind]) sculptCommit(kind); sculptSyncUI(); });
     el.addEventListener('dblclick', () => { el.value = 0; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
