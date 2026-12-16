@@ -221,7 +221,7 @@ const ai = {
     this.pending.clear();
     for (const k of Object.keys(modelFiles)) delete modelFiles[k];
     setAiStatus('Model: loading…');
-    this.worker = new Worker('worker.js?v=67', { type: 'module' }); // ?v: never an old cached worker with a new page
+    this.worker = new Worker('worker.js?v=68', { type: 'module' }); // ?v: never an old cached worker with a new page
     let loaded = false;
     this.beat = Date.now();
     this.ready = new Promise((resolve, reject) => {
@@ -5995,6 +5995,43 @@ function handleOffset(h, x, y, o) {
     o[1] -= h.d.y * wm;
   }
 }
+// Offsets for every point of a grid (gw x gh, point (gx, gy) at photo spot pos(gx, gy)) into F.
+// Each handle only visits the grid points inside its own box, so many sliders stay fast.
+// box(h) gives that box in grid steps: [gx0, gy0, gx1, gy1].
+function gridOffsets(handles, gw, gh, pos, box, free, F) {
+  F.fill(0);
+  let Fg = null;
+  const o = [0, 0], X = [0, 0];
+  for (const h of handles) {
+    const [a0, b0, a1, b1] = box(h);
+    const gx0 = Math.max(0, a0), gy0 = Math.max(0, b0), gx1 = Math.min(gw - 1, a1), gy1 = Math.min(gh - 1, b1);
+    if (gx1 < gx0 || gy1 < gy0) continue;
+    const T = h.gate ? (Fg ||= new Float32Array(F.length)) : F;
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        pos(gx, gy, X);
+        o[0] = o[1] = 0;
+        handleOffset(h, X[0], X[1], o);
+        if (!o[0] && !o[1]) continue;
+        const i = (gy * gw + gx) * 2;
+        T[i] += o[0];
+        T[i + 1] += o[1];
+      }
+    }
+  }
+  if (Fg) { // hair-only handles: scaled down where things must not move
+    for (let gy = 0; gy < gh; gy++) {
+      for (let gx = 0; gx < gw; gx++) {
+        const i = (gy * gw + gx) * 2;
+        if (!Fg[i] && !Fg[i + 1]) continue;
+        pos(gx, gy, X);
+        const f = free ? freeAt(free, X[0], X[1]) : 1;
+        F[i] += Fg[i] * f;
+        F[i + 1] += Fg[i + 1] * f;
+      }
+    }
+  }
+}
 function handleBox(h) {
   if (h.t === 'l') {
     const L = vlen(vsub(h.b, h.a)), pad = h.R * 2.2 + L * LIMB_FADE;
@@ -6532,6 +6569,7 @@ function sculptSession(kind) {
     curPhoto: doc.origData, curMask: doc.mask, out: null,
     known: new WeakMap(),
   };
+  if (keep) s.cut = doc.mask.some((v) => v < 128); // the photo was cut out (Remove background etc.)
   if (kind === 'body') s.rig = bodyRig(m.pts, doc.mask, doc.W, doc.H);
   if (kind === 'face' && m.pts.hair) s.free = makeHairFree(m.pts.hair, vlen(vsub(m.pts[152], m.pts[10])) * 0.25);
   s.region = sculptRegion(s);
@@ -6587,23 +6625,12 @@ function sculptApply() {
   const handles = sculptHandles(s, sculpt.values[kind]);
   // offsets on a coarse grid, smoothly filled in between
   const G = 4, gw = Math.ceil((x1 - x0) / G) + 2, gh = Math.ceil((y1 - y0) / G) + 2;
-  const F = new Float32Array(gw * gh * 2), o = [0, 0], og = [0, 0];
+  const F = new Float32Array(gw * gh * 2);
   if (handles.length) {
-    for (let gy = 0; gy < gh; gy++) {
-      for (let gx = 0; gx < gw; gx++) {
-        o[0] = o[1] = og[0] = og[1] = 0;
-        const X = x0 + gx * G, Y = y0 + gy * G;
-        for (const h of handles) handleOffset(h, X, Y, h.gate ? og : o);
-        if (og[0] || og[1]) { // hair-only handles: scaled down where things must not move
-          const f = s.free ? freeAt(s.free, X, Y) : 1;
-          o[0] += og[0] * f;
-          o[1] += og[1] * f;
-        }
-        const i = (gy * gw + gx) * 2;
-        F[i] = o[0];
-        F[i + 1] = o[1];
-      }
-    }
+    gridOffsets(handles, gw, gh, (gx, gy, X) => { X[0] = x0 + gx * G; X[1] = y0 + gy * G; }, (h) => {
+      const b = handleBox(h);
+      return [Math.floor((b[0] - x0) / G), Math.floor((b[1] - y0) / G), Math.ceil((b[2] - x0) / G), Math.ceil((b[3] - y0) / G)];
+    }, s.free, F);
   }
   const sp = B.photo, sm = B.mask, sa = sepAi ? B.ai : null;
   const op = O.photo, om = O.mask, oa = O.ai;
@@ -6658,14 +6685,16 @@ function sculptApply() {
       const i4 = i * 4, p4 = p * 4, q4 = q * 4, r4 = r * 4, t4 = t * 4;
       if (kp) { // keep the background still: only the person moves, over the still background
         const pv = kp[p] * wp + kp[q] * wq + kp[r] * wr + kp[t] * wt, al = pv / 255;
-        const pp = Math.min(1, kp[i] / 64); // behind where the person was: the filled-in background
+        // Behind: the filled-in background (the same as the photo away from the person), so no
+        // faint outline of where the person was stays behind.
         for (let k = 0; k < 4; k++) {
           const moved = sp[p4 + k] * wp + sp[q4 + k] * wq + sp[r4 + k] * wr + sp[t4 + k] * wt;
-          const still = kplate[i4 + k] * pp + sp[i4 + k] * (1 - pp);
-          op[i4 + k] = moved * al + still * (1 - al);
+          op[i4 + k] = moved * al + kplate[i4 + k] * (1 - al);
         }
-        om[i] = (sm[p] * wp + sm[q] * wq + sm[r] * wr + sm[t] * wt) * al + sm[i] * (1 - al);
-        if (sa) oa[i] = (sa[p] * wp + sa[q] * wq + sa[r] * wr + sa[t] * wt) * al + sa[i] * (1 - al);
+        // Cut out already? Then where the person was is see-through, not the old background.
+        const pp = s.cut && kp[i] > 8 ? 1 : 0;
+        om[i] = (sm[p] * wp + sm[q] * wq + sm[r] * wr + sm[t] * wt) * al + sm[i] * (1 - pp) * (1 - al);
+        if (sa) oa[i] = (sa[p] * wp + sa[q] * wq + sa[r] * wr + sa[t] * wt) * al + sa[i] * (1 - pp) * (1 - al);
         O.person[i] = pv;
         continue;
       }
@@ -6765,19 +6794,26 @@ function sculptPrevDraw() {
   const { M, Mi, src, out32, cw, person, plate } = P;
   // for points on a coarse grid: where on the cover its colour comes from
   const G = 4, gw = Math.ceil(bw / G) + 2, gh = Math.ceil(bh / G) + 2;
-  const Q = new Float32Array(gw * gh * 2), o = [0, 0], og = [0, 0];
+  const Q = new Float32Array(gw * gh * 2);
+  const pos = (gx, gy, X) => {
+    const cx = bx0 + gx * G, cy = by0 + gy * G;
+    X[0] = Mi.a * cx + Mi.c * cy + Mi.e;
+    X[1] = Mi.b * cx + Mi.d * cy + Mi.f;
+  };
+  gridOffsets(handles, gw, gh, pos, (h) => { // the handle's box, on the cover, in grid steps
+    const [a, b, c, d] = handleBox(h);
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (const [x, y] of [[a, b], [c, b], [a, d], [c, d]]) {
+      const u = M.a * x + M.c * y + M.e, v = M.b * x + M.d * y + M.f;
+      u0 = Math.min(u0, u); v0 = Math.min(v0, v); u1 = Math.max(u1, u); v1 = Math.max(v1, v);
+    }
+    return [Math.floor((u0 - bx0) / G), Math.floor((v0 - by0) / G), Math.ceil((u1 - bx0) / G), Math.ceil((v1 - by0) / G)];
+  }, s.free, Q);
+  const X = [0, 0];
   for (let gy = 0; gy < gh; gy++) {
     for (let gx = 0; gx < gw; gx++) {
-      const cx = bx0 + gx * G, cy = by0 + gy * G;
-      const X = Mi.a * cx + Mi.c * cy + Mi.e, Y = Mi.b * cx + Mi.d * cy + Mi.f;
-      o[0] = o[1] = og[0] = og[1] = 0;
-      for (const h of handles) handleOffset(h, X, Y, h.gate ? og : o);
-      if (og[0] || og[1]) {
-        const f = s.free ? freeAt(s.free, X, Y) : 1;
-        o[0] += og[0] * f;
-        o[1] += og[1] * f;
-      }
-      const sx = X + o[0], sy = Y + o[1], i = (gy * gw + gx) * 2;
+      pos(gx, gy, X);
+      const i = (gy * gw + gx) * 2, sx = X[0] + Q[i], sy = X[1] + Q[i + 1];
       Q[i] = M.a * sx + M.c * sy + M.e;
       Q[i + 1] = M.b * sx + M.d * sy + M.f;
     }
@@ -6805,7 +6841,7 @@ function sculptPrevDraw() {
       if (!person) { out32[y * bw + x] = mix; continue; }
       // only the person moves; where it was, the filled-in background shows
       const al = person[j], pp = person[i];
-      const still = pp > 32 ? plate[i] : src[i];
+      const still = pp > 8 ? plate[i] : src[i]; // same edge as the fill, so no outline
       out32[y * bw + x] = al > 127 ? mix : still;
     }
   }
