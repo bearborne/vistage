@@ -221,7 +221,7 @@ const ai = {
     this.pending.clear();
     for (const k of Object.keys(modelFiles)) delete modelFiles[k];
     setAiStatus('Model: loading…');
-    this.worker = new Worker('worker.js?v=66', { type: 'module' }); // ?v: never an old cached worker with a new page
+    this.worker = new Worker('worker.js?v=67', { type: 'module' }); // ?v: never an old cached worker with a new page
     let loaded = false;
     this.beat = Date.now();
     this.ready = new Promise((resolve, reject) => {
@@ -278,6 +278,15 @@ const ai = {
     });
     this.ready.catch(() => {});
     this.worker.postMessage({ type: 'load', quality, wasmOnly: this.wasmOnly });
+  },
+  // Close the AI to give its memory back (phones can't hold two AIs at once). Next use reopens it.
+  stop() {
+    if (!this.worker || this.pending.size) return;
+    clearInterval(this.watch);
+    this.worker.terminate();
+    this.worker = null;
+    this.ready = null;
+    setAiStatus('Model: closed to save memory');
   },
   // img: { data (RGBA bytes), width, height }. Only read, never changed, so no copy is needed.
   // If the AI hangs the first time, it is restarted the safe way and asked once more.
@@ -3920,7 +3929,29 @@ const fillAI = {
   worker: null,
   pending: new Map(),
   nextId: 1,
-  call(msg, transfer = []) {
+  // Close the fill AI to give its memory back. Next use reopens it.
+  stop() {
+    if (!this.worker || this.pending.size) return;
+    this.worker.terminate();
+    this.worker = null;
+  },
+  // Out of memory? Close the worker (its memory can only be freed that way), free the
+  // other AI too, and try once more in a fresh one.
+  async call(msg, transfer = []) {
+    const copy = transfer.length ? { ...msg } : msg;
+    const keep = transfer.map((b) => b.slice(0)); // the first try takes the buffers
+    try {
+      return await this.callOnce(msg, transfer);
+    } catch (err) {
+      if (!/memory|backend/i.test(err.message || '')) throw err;
+      console.warn('Fill AI ran out of memory; retrying in a fresh worker.', err);
+      this.stop();
+      ai.stop();
+      for (const [k, v] of Object.entries(copy)) { const i = transfer.indexOf(v); if (i >= 0) copy[k] = keep[i]; }
+      return this.callOnce(copy, keep);
+    }
+  },
+  callOnce(msg, transfer = []) {
     if (!this.worker) {
       this.worker = new Worker('inpaint-worker.js', { type: 'module' });
       this.worker.onmessage = (e) => {
@@ -6342,7 +6373,7 @@ async function makeBgPlate(W, H, photo, person) {
   for (let i = 0; i < soft.length; i++) hole[i] = soft[i] > 4 ? 255 : 0;
   const rgba = new Uint8ClampedArray(cw * ch * 4);
   for (let y = 0; y < ch; y++) rgba.set(photo.subarray(((y + cy0) * W + cx0) * 4, ((y + cy0) * W + cx1) * 4), y * cw * 4);
-  const out = await fillScaled(cw, ch, rgba, hole, 1024);
+  const out = await fillScaled(cw, ch, rgba, hole, PHONE ? 512 : 1024); // phones: less memory
   for (let y = 0; y < ch; y++) {
     for (let x = 0; x < cw; x++) {
       const i = y * cw + x;
@@ -6396,7 +6427,9 @@ function keepPrepare() {
     }
     if (keepBg.job !== job) return;
     showBusy('Filling in behind the person (only the first time)…');
+    if (PHONE) ai.stop(); // phones can't hold both AIs at once
     const plate = await makeBgPlate(W, H, photo, person);
+    if (PHONE) fillAI.stop();
     if (keepBg.job !== job) return;
     if (state.doc === doc && doc.origData === photo) {
       keepRemember(doc, photo, person);
