@@ -1771,7 +1771,9 @@ function findPerson(doc) {
     if (personJob || doc !== state.doc || !subjectNeedsAI(doc)) return;
     const src = doc.origData, first = !doc.subj;
     personJob = true;
-    if (first) toast('Finding the person…');
+    // Say so the whole time it works (the first time can take a while on a phone), not just a short toast.
+    const ownBusy = first && $('#busy').hidden;
+    if (ownBusy) showBusy('Finding the person…\nThe first time can take a minute.');
     try {
       const m = await ai.run(new ImageData(new Uint8ClampedArray(src), doc.W, doc.H));
       if (m.length !== doc.W * doc.H) return; // the photo changed size meanwhile: the next draw asks again
@@ -1783,6 +1785,7 @@ function findPerson(doc) {
       toast(err.message, true);
     } finally {
       personJob = false;
+      if (ownBusy) hideBusy();
     }
   }, doc.subj ? 600 : 0);
 }
@@ -3459,9 +3462,19 @@ async function rerunAI(useOutline = false) {
     state.waitingForAI = true;
     showBusy('Removing the background…');
     const data = new ImageData(new Uint8ClampedArray(doc.origData), doc.W, doc.H);
-    doc.aiMask = own ? doc.subj.slice() : await ai.run(data);
+    const found = own ? doc.subj.slice() : await ai.run(data);
     const px = doc.origData; // parts that were see-through in the file stay see-through
-    for (let i = 0; i < doc.aiMask.length; i++) if (px[i * 4 + 3] < doc.aiMask[i]) doc.aiMask[i] = px[i * 4 + 3];
+    let kept = 0;
+    for (let i = 0; i < found.length; i++) {
+      if (px[i * 4 + 3] < found[i]) found[i] = px[i * 4 + 3];
+      if (found[i] >= 128) kept++;
+    }
+    // Nothing kept would leave an empty, see-through screen: keep the photo as it is and say why.
+    if (kept < found.length * 0.002) {
+      return toast(own ? 'The gold outline is empty, so nothing was cut. Use Add back to paint the person, then try again.'
+        : 'The AI did not find a person here, so nothing was cut.', true);
+    }
+    doc.aiMask = found;
     doc.mask = doc.aiMask;
     state.outline = 'cutout'; // the background is gone: Erase / Restore now change what is cut out
     requestSubject(null, true);

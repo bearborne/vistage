@@ -105,7 +105,17 @@ async function predict(width, height, buffer) {
   let t = output;
   if (t.type !== 'float32') t = t.to('float32');
   const [, , mh, mw] = t.dims;
-  return resizeMask(t.data, mw, mh, width, height);
+  // Some phone graphics cards give broken numbers (NaN) or an all-empty answer; that would make
+  // the whole photo see-through. Then this throws, so the caller tries the next option instead.
+  const d = t.data;
+  let max = 0;
+  for (let i = 0; i < d.length; i++) {
+    const v = d[i];
+    if (v !== v) throw new Error('The AI gave broken numbers on this device.');
+    if (v > max) max = v;
+  }
+  if (max < 0.05 && options[optionIndex]?.[0] === 'webgpu') throw new Error('The graphics card found nothing.');
+  return resizeMask(d, mw, mh, width, height);
 }
 
 let loading = null;
