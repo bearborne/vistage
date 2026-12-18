@@ -5921,7 +5921,7 @@ const SCULPT_SLIDERS = {
     ['Eyes', [['eyeSize', 'Eye size'], ['eyeDist', 'Eye distance']]],
     ['Nose', [['noseW', 'Nose width'], ['noseL', 'Nose length']]],
     ['Mouth', [['mouthW', 'Mouth width'], ['lips', 'Lip fullness'], ['smile', 'Smile']]],
-    ['Face shape', [['faceW', 'Cheek width'], ['jaw', 'Jaw width'], ['chin', 'Chin length']]],
+    ['Face shape', [['faceW', 'Cheek width'], ['jaw', 'Jaw width'], ['chin', 'Chin length'], ['dblChin', 'Double chin reduction'], ['earMatch', 'Ear match: left ear ← → right ear']]],
   ],
   body: [
     ['Neck and chest', [['neckLen', 'Neck length'], ['neckW', 'Neck thickness'], ['chest', 'Chest width']]],
@@ -6102,6 +6102,22 @@ function faceHandles(P, val) {
     if (k('jaw')) out.push(hMove(c, ax, fw * 0.25, fw * 0.25, vmul(ax, sideOf(c) * k('jaw') * fw * 0.06)));
   }
   if (k('chin')) out.push(hMove(vmean(P, [152, 148, 377]), ax, fw * 0.3, fh * 0.2, vmul(ay, k('chin') * fh * 0.08)));
+  // double chin: the soft area under the chin tucks up and in; the chin edge itself stays put
+  if (k('dblChin')) {
+    const c = vadd(P[152], vmul(ay, fh * 0.13));
+    out.push(hMove(c, ax, fw * 0.34, fh * 0.12, vmul(ay, -k('dblChin') * fh * 0.05)));
+    out.push(hScale(c, ax, fw * 0.36, fh * 0.13, -k('dblChin') * 0.15, -k('dblChin') * 0.2));
+  }
+  // ears: one grows while the other shrinks, so different-sized ears can be made to match.
+  // Left of centre = the ear on the left side of the photo; the slider grows the side it points to.
+  if (k('earMatch')) {
+    for (const idx of [[127, 234, 93], [356, 454, 323]]) {
+      const e = vmean(P, idx), side = sideOf(e);
+      const c = vadd(e, vmul(ax, side * fw * 0.07));
+      const amt = side * k('earMatch') * 0.2;
+      out.push(hScale(c, ax, fw * 0.14, fh * 0.24, amt, amt));
+    }
+  }
   if (k('forehead')) out.push(hMove(P[10], ax, fw * 0.5, fh * 0.25, vmul(ay, -k('forehead') * fh * 0.07)));
   // temples: the sides of the forehead move out (or in)
   for (const i of [54, 284]) {
