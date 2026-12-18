@@ -132,16 +132,52 @@ async function predict(width, height, buffer, outW = width, outH = height) {
   }
   if (max < 0.05 && options[optionIndex]?.[0] === 'webgpu') throw new Error('The graphics card found nothing.');
   const out = resizeMask(d, mw, mh, outW, outH);
-  // MODNet (phones) leaves the background faintly there (a few % instead of 0), which showed as a
-  // see-through ghost of what was removed. Below LO is fully gone, above HI fully kept, soft between.
-  if (isMobile) {
-    const LO = 40, HI = 225, k = 255 / (HI - LO);
-    for (let i = 0; i < out.length; i++) {
-      const v = out[i];
-      out[i] = v <= LO ? 0 : v >= HI ? 255 : Math.round((v - LO) * k);
+  cleanGhost(out, outW, outH);
+  return out;
+}
+
+// Both models can leave the background faintly there (MODNet a few %, RMBG up to ~40% on plain
+// walls), which showed as a see-through ghost of what was removed.
+// 1. Faint parts far from the solid subject are background: gone. Hair and soft edges sit right
+//    next to the solid part, so they stay.
+// 2. Levels: below LO fully gone, above HI fully kept, soft between.
+function cleanGhost(m, W, H) {
+  const SOLID = 200, LO = 40, HI = 225, k = 255 / (HI - LO);
+  const reach = Math.max(6, Math.round(Math.min(W, H) * 0.03)); // how far soft edges may stick out
+  // distance (in pixels, roughly) to the nearest solid pixel: two passes, 3-4 chamfer
+  const BIG = 1 << 30, d = new Int32Array(W * H);
+  let solid = 0;
+  for (let i = 0; i < m.length; i++) if (m[i] >= SOLID) { d[i] = 0; solid++; } else d[i] = BIG;
+  if (solid) {
+    for (let y = 0; y < H; y++) for (let x = 0, i = y * W; x < W; x++, i++) {
+      let v = d[i];
+      if (!v) continue;
+      if (x > 0) v = Math.min(v, d[i - 1] + 3);
+      if (y > 0) {
+        v = Math.min(v, d[i - W] + 3);
+        if (x > 0) v = Math.min(v, d[i - W - 1] + 4);
+        if (x < W - 1) v = Math.min(v, d[i - W + 1] + 4);
+      }
+      d[i] = v;
+    }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1, i = y * W + x; x >= 0; x--, i--) {
+      let v = d[i];
+      if (!v) continue;
+      if (x < W - 1) v = Math.min(v, d[i + 1] + 3);
+      if (y < H - 1) {
+        v = Math.min(v, d[i + W] + 3);
+        if (x < W - 1) v = Math.min(v, d[i + W + 1] + 4);
+        if (x > 0) v = Math.min(v, d[i + W - 1] + 4);
+      }
+      d[i] = v;
     }
   }
-  return out;
+  const far = reach * 3;
+  for (let i = 0; i < m.length; i++) {
+    const v = m[i];
+    if (solid && d[i] > far) { m[i] = 0; continue; }
+    m[i] = v <= LO ? 0 : v >= HI ? 255 : Math.round((v - LO) * k);
+  }
 }
 
 let loading = null;
