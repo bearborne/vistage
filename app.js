@@ -913,8 +913,93 @@ function adjustedBg(doc, s, img, tag) {
   adjustPixels(src, data.data, null, w, h, 0, 0, w, h, s.adjBg, [1, 1, 1], null,
     (r, glow) => (blurs[(glow ? 'g' : '') + r] ||= lumBlur(src, w, h, r, glow)));
   ctx.putImageData(data, 0, 0);
-  doc.bgAdjCache.set(tag, { img, key, src: doc.origData, iw: img.width, ih: img.height, out: c });
+  // the full-size photo background keeps its pixels and blurs, so a brush stroke or a Face / Body
+  // slider can redo just the part that changed (see photoEdited)
+  const keep = tag === 'orig' && k === 1 ? { full: data, blurs } : {};
+  doc.bgAdjCache.set(tag, { img, key, src: doc.origData, iw: img.width, ih: img.height, out: c, ...keep });
   return c;
+}
+
+// Brightness blur of the photo, redone only inside rect (the blur reaches 3r past it, so it
+// works on rect plus that margin). Same result there as blurring the whole photo, much faster.
+function blurInRect(out, src, W, H, r, glow, [x0, y0, x1, y1]) {
+  const m = 3 * r + 2;
+  const ex0 = Math.max(0, x0 - m), ey0 = Math.max(0, y0 - m), ex1 = Math.min(W, x1 + m), ey1 = Math.min(H, y1 + m);
+  const w = ex1 - ex0, h = ey1 - ey0;
+  const a = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0, p = ((y + ey0) * W + ex0) * 4, o = y * w; x < w; x++, p += 4) {
+      const L = 0.299 * src[p] + 0.587 * src[p + 1] + 0.114 * src[p + 2];
+      a[o + x] = glow ? brightPass(L) : L;
+    }
+  }
+  blurFloat(a, w, h, r);
+  for (let y = y0; y < y1; y++) {
+    const ro = (y - ey0) * w - ex0, wo = y * W;
+    for (let x = x0; x < x1; x++) out[wo + x] = a[ro + x];
+  }
+}
+
+// The smallest box around the pixels that differ between two photos of the same size; null if none.
+function changedRect(a, b, W, H) {
+  if (!a || !b || a.length !== b.length) return [0, 0, W, H];
+  const A = new Uint32Array(a.buffer, a.byteOffset, W * H), B = new Uint32Array(b.buffer, b.byteOffset, W * H);
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y++) {
+    const o = y * W;
+    let l = 0;
+    while (l < W && A[o + l] === B[o + l]) l++;
+    if (l === W) continue;
+    let r = W - 1;
+    while (A[o + r] === B[o + r]) r--;
+    if (l < x0) x0 = l;
+    if (r + 1 > x1) x1 = r + 1;
+    if (y < y0) y0 = y;
+    y1 = y + 1;
+  }
+  return x1 > x0 ? [x0, y0, x1, y1] : null;
+}
+
+// A brush stroke starts on a fresh copy of the photo (the old one stays in the undo history).
+// Nothing has changed yet, so the caches made for the old copy still fit the new one.
+function photoCopied(doc, old) {
+  if (doc.detailCache && doc.detailCache.src === old) doc.detailCache.src = doc.origData;
+  if (doc.bgAdjCache) for (const e of doc.bgAdjCache.values()) if (e.src === old) e.src = doc.origData;
+}
+
+// The photo changed, but only inside rect (null = nothing changed; old = the photo the caches were
+// made for). The brightness blurs (Sharpness, Structure, glows) and the adjusted background are
+// redone just there. Throwing them away instead meant redoing them for the whole photo on the next
+// redraw: about a second on a big photo, each time a brush was pressed or let go, or a slider moved.
+function photoEdited(doc, old, rect) {
+  const W = doc.W, H = doc.H, n = W * H, src = doc.origData;
+  doc.blurCache = null; doc.monoCache = null; // small (480 px), quick to redo
+  const fits = (b) => b && b.length === n;
+  const redo = (blurs) => {
+    for (const k of Object.keys(blurs)) {
+      if (k === 'src') continue;
+      if (!fits(blurs[k])) return false;
+      blurInRect(blurs[k], src, W, H, +k.replace('g', ''), k[0] === 'g', rect);
+    }
+    return true;
+  };
+  const dc = doc.detailCache;
+  if (dc && dc.src === old && src.length === n * 4 && (!rect || redo(dc))) dc.src = src;
+  else doc.detailCache = null;
+  if (!doc.bgAdjCache) return;
+  for (const [tag, e] of doc.bgAdjCache) {
+    if (e.src !== old) { doc.bgAdjCache.delete(tag); continue; }
+    if (tag === 'image') { e.src = src; continue; } // a picture of your own: not made from the photo
+    if (tag !== 'orig' || !e.full || e.full.width !== W || e.full.height !== H || src.length !== n * 4) { doc.bgAdjCache.delete(tag); continue; }
+    if (rect) {
+      if (!redo(e.blurs)) { doc.bgAdjCache.delete(tag); continue; }
+      const [x0, y0, x1, y1] = rect;
+      adjustPixels(src, e.full.data, null, W, H, x0, y0, x1, y1, JSON.parse(e.key), [1, 1, 1], null,
+        (r, glow) => (e.blurs[(glow ? 'g' : '') + r] ||= lumBlur(src, W, H, r, glow)));
+      e.out.getContext('2d').putImageData(e.full, 0, 0, x0, y0, x1 - x0, y1 - y0);
+    }
+    e.src = src;
+  }
 }
 
 // While an Adjust slider is dragged, the subject is redone on a small copy (about this many
@@ -4292,6 +4377,7 @@ function rtStart(ip, radius) {
     done: new Uint8Array(tw * Math.ceil(H / RT_TILE)),
   };
   doc.origData = doc.origData.slice(); // the old photo stays in the undo history
+  photoCopied(doc, g.base);
   g.img = new ImageData(doc.origData, W, H);
   gesture = g;
   rtDab(g, ip.x, ip.y);
@@ -4385,10 +4471,10 @@ function rtDab(g, cx, cy) {
   requestSubject([x0, y0, x1 + 1, y1 + 1], true);
 }
 
-function rtEnd() {
+function rtEnd(g) {
   const doc = state.doc;
   doc.origMean = meanColor(doc.origData);
-  doc.blurCache = null; doc.monoCache = null; doc.detailCache = null; doc.bgAdjCache = null;
+  photoEdited(doc, doc.origData, changedRect(g.base, doc.origData, doc.W, doc.H));
   state.sel = null;
 }
 
@@ -4428,6 +4514,7 @@ function warpStart(ip, radius, alt = false) {
   doc.liq = null; // set again when the stroke ends
   doc.origData = doc.origData.slice(); // the old photo and cutout stay in the undo history
   doc.mask = doc.mask.slice();
+  photoCopied(doc, g.startPhoto);
   g.img = new ImageData(doc.origData, W, H);
   gesture = g;
   if (WARP_HOLD.has(mode)) {
@@ -4646,7 +4733,7 @@ function warpEnd() {
   // in the still background, so the photo is no longer just the map applied to the start)
   else if (g) doc.liq = { ...g.liq, curPhoto: doc.origData, curMask: doc.mask };
   doc.origMean = meanColor(doc.origData);
-  doc.blurCache = null; doc.monoCache = null; doc.detailCache = null; doc.bgAdjCache = null;
+  photoEdited(doc, doc.origData, g ? changedRect(g.startPhoto, doc.origData, doc.W, doc.H) : [0, 0, doc.W, doc.H]);
   state.sel = null; // the photo changed, so an old selection no longer fits
 }
 
@@ -5338,7 +5425,7 @@ function strokeTo(p) {
   if (g.src) {
     // the photo's pixels changed too: redraw that part of it
     doc.orig.getContext('2d').putImageData(new ImageData(doc.origData, doc.W, doc.H), 0, 0, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]);
-    doc.blurCache = null; doc.monoCache = null; doc.detailCache = null; doc.bgAdjCache = null;
+    photoEdited(doc, doc.origData, rect);
   }
   requestSubject(rect, true);
 }
@@ -5625,7 +5712,7 @@ function setupPointer() {
       const src = state.tool === 'restore' ? restoreSource(doc) : null;
       if (state.tool === 'restore' && !src) toast('The photo changed size (Stretch), so only the cutout comes back here.');
       const photoBefore = src ? doc.origData : null;
-      if (src) doc.origData = doc.origData.slice(); // keep the old photo for undo
+      if (src) { doc.origData = doc.origData.slice(); photoCopied(doc, photoBefore); } // keep the old photo for undo
       gesture = { type: 'stroke', value: eraseValue(), radius: ((state.brush.size / 2) * p.k) / fs, last: ip, first: true, maskBefore, smart, src, photoBefore };
       strokeTo(ip);
     }
@@ -5734,7 +5821,7 @@ function setupPointer() {
       gesture = null;
     } else if (gesture && pointers.size === 0) {
       if (gesture.type === 'warp') warpEnd();
-      if (gesture.type === 'retouch') rtEnd();
+      if (gesture.type === 'retouch') rtEnd(gesture);
       if (gesture.type === 'stroke' && gesture.src) state.doc.origMean = meanColor(state.doc.origData);
       if (!['compare', 'pan', 'viewpinch', 'stretchLine', 'crop'].includes(gesture.type)) pushHistory();
       gesture = null;
@@ -6750,13 +6837,14 @@ function sculptApply() {
     }
   }
   }
+  const oldPhoto = doc.origData;
   doc.origData = O.photo;
   doc.mask = O.mask;
   doc.aiMask = sepAi ? O.ai : B.ai === B.mask ? O.mask : B.ai;
   s.curPhoto = O.photo;
   s.curMask = O.mask;
   doc.orig.getContext('2d').putImageData(new ImageData(O.photo, W, s.H), 0, 0, x0, y0, x1 - x0, y1 - y0);
-  doc.blurCache = null; doc.monoCache = null; doc.detailCache = null; doc.bgAdjCache = null;
+  photoEdited(doc, oldPhoto, [x0, y0, x1, y1]); // only the slider's area changed
   requestSubject([x0, y0, x1, y1], !sculpt.dragging); // the background blur catches up on letting go
 }
 
