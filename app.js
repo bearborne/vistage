@@ -162,9 +162,11 @@ function toast(msg, isError = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.hidden = true), isError ? 6000 : 3500);
 }
-function showBusy(text, pct = null) {
+// first = this step downloads something the first time: shows a small "1st time" badge instead of words.
+function showBusy(text, pct = null, first = false) {
   $('#busy').hidden = false;
   $('#busyText').textContent = text;
+  $('#busyFirst').hidden = !first;
   $('#busyBar').parentElement.hidden = pct == null;
   if (pct != null) $('#busyBar').style.width = `${Math.round(pct * 100)}%`;
   $('#busyCancel').hidden = !busyCancel;
@@ -202,7 +204,7 @@ function onModelProgress(p) {
   setAiStatus(`Model: downloading ${Math.round(pct * 100)}%`);
   if (state.waitingForAI) {
     const mb = (n) => (n / 1048576).toFixed(0);
-    showBusy(`One-time download for Remove background.\n${mb(loaded)} of ${mb(total)} MB`, pct);
+    showBusy(`Downloading background remover · ${mb(loaded)}/${mb(total)} MB`, pct, true);
   }
 }
 
@@ -1945,7 +1947,7 @@ function findPerson(doc) {
     personJob = true;
     // Say so the whole time it works (the first time can take a while on a phone), not just a short toast.
     const ownBusy = first && $('#busy').hidden;
-    if (ownBusy) showBusy('Finding the person…\nThe first time can take a minute.');
+    if (ownBusy) showBusy('Finding the person…', null, true);
     try {
       const m = await ai.run({ data: src, width: doc.W, height: doc.H });
       if (m.length !== doc.W * doc.H) return; // the photo changed size meanwhile: the next draw asks again
@@ -2577,7 +2579,7 @@ async function openFile(file) {
   if (!file) return;
   if (file.type && !file.type.startsWith('image/')) return toast('That is not an image file.', true);
   try {
-    showBusy('Opening the photo…');
+    showBusy('Opening photo…');
     await nextFrame();
     const doc = await makeDoc(file, false);
     state.rasterUndo = null; // a new photo: Undo can't go back to the one before // the background stays until you press "Remove background"
@@ -2642,7 +2644,7 @@ async function rasterize() {
   if (!old || state.rasterizing) return;
   state.rasterizing = true;
   try {
-    showBusy('Setting everything in…');
+    showBusy('Merging edits…');
     await nextFrame();
     flushSubject();
     const [ow, oh] = outSize(old, state.s);
@@ -3668,7 +3670,7 @@ async function rerunAI(useOutline = false) {
   const own = useOutline && doc.subj && doc.subj.length === doc.W * doc.H; // cut along the gold outline you saw
   try {
     state.waitingForAI = true;
-    showBusy('Removing the background…');
+    showBusy('Removing background…');
     const data = { data: doc.origData, width: doc.W, height: doc.H }; // read only, no copy
     const found = own ? doc.subj.slice() : await ai.run(data);
     const px = doc.origData; // parts that were see-through in the file stay see-through
@@ -3751,7 +3753,7 @@ const sam = {
         let loaded = 0, total = 0;
         for (const f of Object.values(this.files)) { loaded += f.loaded; total += f.total; }
         const mb = (n) => (n / 1048576).toFixed(0);
-        if (!$('#busy').hidden) showBusy(`One-time download for Click to select.\n${mb(loaded)} of ${mb(total)} MB`, total ? loaded / total : 0);
+        if (!$('#busy').hidden) showBusy(`Downloading Click to select · ${mb(loaded)}/${mb(total)} MB`, total ? loaded / total : 0, true);
         return;
       }
       const p = this.pending.get(m.id);
@@ -3811,7 +3813,7 @@ async function runSegment() {
   selBusy = true;
   try {
     if (sam.encodedPhoto !== doc.origData) {
-      showBusy('Getting Click to select ready…');
+      showBusy('Loading Click to select…');
       await sam.ensureEncoded(doc);
       hideBusy();
     }
@@ -4046,7 +4048,7 @@ const fillAI = {
         const m = e.data;
         if (m.type === 'progress') {
           const mb = (n) => (n / 1048576).toFixed(0);
-          if (!$('#busy').hidden && m.total) showBusy(`One-time download for Spot fix.\n${mb(m.loaded)} of ${mb(m.total)} MB`, m.loaded / m.total);
+          if (!$('#busy').hidden && m.total) showBusy(`Downloading Spot fix · ${mb(m.loaded)}/${mb(m.total)} MB`, m.loaded / m.total, true);
           return;
         }
         const p = this.pending.get(m.id);
@@ -4115,7 +4117,7 @@ async function eraseAndFill(hole) {
   }
 
   filling = true;
-  showBusy('Filling in the gap…');
+  showBusy('Filling in…');
   try {
     const res = await fillAI.call({ type: 'inpaint', width: cw, height: ch, rgba: rgba.buffer, hole: holeBin.buffer }, [rgba.buffer, holeBin.buffer]);
     if (state.doc !== doc) return;
@@ -6580,7 +6582,7 @@ function keepPrepare() {
     // Otherwise the background AI finds the person, without cutting anything out.
     const hasCutout = doc.mask.some((v) => v < 128);
     if (keepBg.job !== job) return;
-    showBusy(hasCutout ? 'Getting ready to keep the background still…' : 'Finding the person, so the background can stay still…');
+    showBusy(hasCutout ? 'Locking background…' : 'Finding the person…');
     await nextFrame();
     let person = hasCutout ? doc.mask : null;
     if (PHONE) { mp.stop(); fillAI.stop(); } // phones: only one AI open at a time
@@ -6596,7 +6598,7 @@ function keepPrepare() {
       }
     }
     if (keepBg.job !== job) return;
-    showBusy('Filling in behind the person (only the first time)…');
+    showBusy('Filling behind the person…', null, true);
     if (PHONE) { ai.stop(); mp.stop(); } // phones can't hold several AIs at once
     const plate = await makeBgPlate(W, H, photo, person);
     if (PHONE) fillAI.stop();
@@ -7036,7 +7038,7 @@ function sculptSyncUI() {
     let text, bad = false;
     if (!state.doc) text = 'Open a photo first.';
     else if (sculpt.error[kind]) { text = sculpt.error[kind]; bad = true; }
-    else if (sculpt.detecting[kind]) text = `Finding the ${kind}… (the first time, this downloads the models)`;
+    else if (sculpt.detecting[kind]) text = `Finding the ${kind}…`;
     else if (ready) {
       text = kind === 'face' ? 'Face found. Move a slider: 0 means unchanged. Double-click a slider to reset it.'
         : 'Body found. Pick which arm or leg to change, or tap one on the photo. Left and Right mean sides of the photo.';
@@ -7054,10 +7056,10 @@ function sculptSyncUI() {
     loader.hidden = !loading;
     loader.closest('.pane').classList.toggle('sculptLoading', loading);
     if (loading) {
-      loader.querySelector('p').textContent = sculpt.detecting[kind]
-        ? `Finding the ${kind}…${sculpt.marks[kind] ? '' : ' The first time, this downloads the finder, so it can take a little while.'}`
-        : keepBg.busy ? 'Finding the person, so the background can stay still…'
-        : `Getting the ${kind} sliders ready…`;
+      loader.querySelector('p').textContent = sculpt.detecting[kind] ? `Finding the ${kind}…`
+        : keepBg.busy ? 'Finding the person…'
+        : `Loading ${kind} sliders…`;
+      loader.querySelector('.firstBadge').hidden = !(sculpt.detecting[kind] && !sculpt.marks[kind]);
     }
   }
   const s = sculpt.sess.body;
