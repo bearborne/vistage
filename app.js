@@ -3496,6 +3496,24 @@ function setupPanel() {
   $('#exportClose').addEventListener('click', () => $('#exportDlg').close());
   $('#settingsBtn').addEventListener('click', () => $('#settingsDlg').showModal());
   $('#settingsClose').addEventListener('click', () => $('#settingsDlg').close());
+  // Theme picker: colors live in style.css (:root[data-theme=...]); the choice is saved on this device.
+  const THEMES = [
+    { id: '', name: 'Night Royal', bar: '#1a1520', dots: ['#1d1f30', '#d9b26a', '#7e2f22'] },
+    { id: 'violet', name: 'Midnight Violet', bar: '#0f0d17', dots: ['#17142a', '#a78bfa', '#f472b6'] },
+    { id: 'frost', name: 'Nordic Frost', bar: '#1c2230', dots: ['#232a3a', '#88c0d0', '#5e81ac'] },
+    { id: 'noir', name: 'Mono Noir', bar: '#000000', dots: ['#0d0d0d', '#ffffff', '#ff3b30'] },
+    { id: 'sand', name: 'Sand & Pine', bar: '#e4dccd', dots: ['#f3eee4', '#2f5d50', '#1d2621'] },
+  ];
+  const applyTheme = (id) => {
+    const t = THEMES.find((x) => x.id === id) || THEMES[0];
+    if (t.id) document.documentElement.dataset.theme = t.id; else document.documentElement.removeAttribute('data-theme');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.bar);
+    for (const b of document.querySelectorAll('#themePick button')) b.classList.toggle('active', b.dataset.theme === t.id);
+    try { if (t.id) localStorage.setItem('theme', t.id); else localStorage.removeItem('theme'); } catch { /* storage blocked */ }
+  };
+  $('#themePick').innerHTML = THEMES.map((t) => `<button type="button" data-theme="${t.id}"><span class="tDots">${t.dots.map((c) => `<i style="background:${c}"></i>`).join('')}</span>${t.name}</button>`).join('');
+  for (const b of document.querySelectorAll('#themePick button')) b.addEventListener('click', () => applyTheme(b.dataset.theme));
+  applyTheme(document.documentElement.dataset.theme || '');
   $('#aiQuality').value = state.aiQuality;
   // Phones always use the small people model (MODNet), so the size choice is only for computers.
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) $('#aiQuality').hidden = true;
