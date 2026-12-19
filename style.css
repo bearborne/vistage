@@ -113,8 +113,9 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 .toolbar button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .toolbar button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; box-shadow: inset 0 0 0 1px rgba(217, 178, 106, .55); }
 .toolbar button:disabled { opacity: .35; cursor: default; }
-/* not enough room for words: icons only (the name shows when you hover) */
-@media (max-width: 1280px) {
+/* not enough room for words: icons only (the name shows when you hover). The names need about
+   1170 px with a photo open; 1280 hid them on a 1920 screen zoomed to 150% where they fit. */
+@media (max-width: 1200px) {
   .toolbar button { padding: 0 9px; }
   .toolbar button span { display: none; }
 }
