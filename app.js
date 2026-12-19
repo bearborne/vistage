@@ -1970,6 +1970,14 @@ function findPerson(doc) {
 const outlineMode = () => state.tool === 'erase' && !!state.doc && !hasCutout(state.doc);
 // Remove background, first click done: picking the subject (gold), not cut yet.
 const bgSelecting = () => state.tool === 'erase' && outlineMode();
+// Leaving the Background panel before cutting: drop the gold subject (back to the neutral tool).
+function leaveBgPicking() {
+  if (!bgSelecting()) return;
+  state.tool = 'view';
+  state.addBack = false;
+  state.sel = null;
+  $('#brushCursor').hidden = true;
+}
 // Erase with "Add back" on paints the other way: back into the subject instead of out of it.
 const eraseValue = () => (state.tool === 'erase' && !state.addBack ? 0 : 255);
 // The subject outline in a see-through gold, shown while it is being painted.
@@ -3299,6 +3307,7 @@ function setupPanel() {
       state.panel = state.panel === b.dataset.panel ? null : b.dataset.panel;
       if (state.panel === 'text') { openTextPanel(); return; }
       if (was === 'text' && state.tool === 'text') state.tool = 'view';
+      if (was === 'bg' && state.panel !== 'bg') leaveBgPicking();
       // Relight: dragging on the photo moves the light while its panel is open
       if (state.panel === 'relight') state.lightPlacing = true;
       if (state.panel === 'shape') { state.cropShape = 'free'; state.cropBox = null; }
@@ -3307,7 +3316,7 @@ function setupPanel() {
       requestAnimationFrame(applyViewZoom);
     });
   }
-  $('#panelClose').addEventListener('click', () => { if (state.panel === 'text' && state.tool === 'text') state.tool = 'view'; state.panel = null; syncUI(); requestRender(); });
+  $('#panelClose').addEventListener('click', () => { if (state.panel === 'text' && state.tool === 'text') state.tool = 'view'; if (state.panel === 'bg') leaveBgPicking(); state.panel = null; syncUI(); requestRender(); });
   // Relight
   $('#lightMove').addEventListener('click', () => { state.lightPlacing = !state.lightPlacing; syncUI(); requestRender(); });
   $('#lightFace').addEventListener('click', () => {
@@ -6709,6 +6718,10 @@ function sculptSession(kind) {
     }
   }
   // Start again from the photo as it is now.
+  if (s && sculpt.rafKind === kind) { // a drag preview of the old session must not stay on screen
+    sculpt.dragging = false;
+    sculptPrevEnd();
+  }
   sculpt.sess[kind] = null;
   sculpt.values[kind] = sculptFill(kind, 0);
   const m = sculpt.marks[kind];
@@ -7124,7 +7137,7 @@ function setupSculpt() {
     const [kind, key] = el.dataset.sculpt.split('.');
     el.addEventListener('input', () => {
       const s = sculptSession(kind);
-      if (!s) { sculptPrepare(kind); return sculptSyncUI(); }
+      if (!s) { sculpt.dragging = false; sculptPrevEnd(); sculptPrepare(kind); return sculptSyncUI(); }
       const v = +el.value, limb = el.dataset.limb;
       if (limb) {
         if (sculpt.side[limb] !== 'R') sculpt.values[kind][key + 'L'] = v;
@@ -7135,8 +7148,21 @@ function setupSculpt() {
       sculptPrevSchedule(kind);
     });
     el.addEventListener('change', () => { if (sculpt.sess[kind]) sculptCommit(kind); sculptSyncUI(); });
+    // Phones often drop a slider drag (the panel scrolls instead) and then send no "change":
+    // the drag preview would stay over the photo and the edit would never be made. Finish it here.
+    el.addEventListener('pointerdown', () => { sculpt.held = el; });
     el.addEventListener('dblclick', () => { el.value = 0; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
   }
+  const dropped = () => setTimeout(() => { // after the slider's own "change", if any
+    const el = sculpt.held;
+    sculpt.held = null;
+    if (!el || !sculpt.dragging) return;
+    const kind = el.dataset.sculpt.split('.')[0];
+    if (sculpt.sess[kind]) sculptCommit(kind);
+    else { sculpt.dragging = false; sculptPrevEnd(); }
+    sculptSyncUI();
+  }, 0);
+  for (const ev of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) document.addEventListener(ev, dropped, true);
   for (const b of $$('[data-limb][data-side]')) {
     b.addEventListener('click', () => { sculpt.side[b.dataset.limb] = b.dataset.side; sculpt.picking = false; sculptSyncUI(); requestRender(); });
   }
