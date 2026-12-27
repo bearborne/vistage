@@ -3157,12 +3157,19 @@ function paintTwoWay(el) {
     });
   }
 }
+// A finger drag sends its own exact values (slideFrom holds at 0 by itself), so the snap below must
+// leave them alone: it would keep the slider stuck at 0 and then jump to 7, with 1 to 6 out of reach.
+let fingerSliding = false;
+function sendFingerInput(el) {
+  fingerSliding = true;
+  try { el.dispatchEvent(new Event('input', { bubbles: true })); } finally { fingerSliding = false; }
+}
 function setupSnapToZero() {
   // capture phase: runs before the slider's own handlers, so they already see the 0
   document.addEventListener('input', (e) => {
     const el = e.target;
     if (el?.type === 'range') paintTwoWay(el);
-    if (!isTwoWay(el)) return;
+    if (!isTwoWay(el) || fingerSliding) return;
     const snap = (Number(el.max) - Number(el.min)) * 0.03;
     if (el.value != 0 && Math.abs(Number(el.value)) <= snap) el.value = 0;
     paintTwoWay(el);
@@ -3195,9 +3202,18 @@ function slideFrom(el, x0) {
   const ruler = rulerLen(el);
   const perPx = (max - min) / (ruler ? -ruler : Math.max(1, el.getBoundingClientRect().width - 12));
   let v0 = +el.value;
+  // passing 0 from the other side: rest there for the next few px, then go on from 0, skipping nothing
+  const zeroStop = isTwoWay(el) ? 8 : 0;
+  let restX = null, last = v0;
   return (x) => {
+    if (restX !== null) {
+      if (Math.abs(x - restX) < zeroStop) return 0;
+      x0 = restX + Math.sign(x - restX) * zeroStop; v0 = 0; restX = null; last = 0;
+    }
     const raw = v0 + (x - x0) * perPx, v = clamp(raw, min, max);
     if (raw !== v) { v0 = v; x0 = x; } // past the end: turning back works at once
+    if (zeroStop && last * v < 0) { restX = x; return 0; }
+    last = v;
     return clamp(+(min + Math.round((v - min) / step) * step).toFixed(4), min, max);
   };
 }
@@ -3216,7 +3232,8 @@ function setupRowSliders() {
     if (!d || e.pointerId !== d.id) return;
     if (!d.slide) {
       const dx = Math.abs(e.clientX - d.x), dy = Math.abs(e.clientY - d.y);
-      if (dy > 8 && dy > dx) { d = null; return; }
+      // Up or down so far: keep waiting. If the browser scrolls the panel it sends pointercancel, which
+      // ends this; if not, a finger that slipped a little before going sideways still gets its drag.
       if (dx < 5 || dx <= dy) return;
       d.slide = slideFrom(d.el, e.clientX);
       try { d.row.setPointerCapture(d.id); } catch { /* pointer already gone */ }
@@ -3225,7 +3242,7 @@ function setupRowSliders() {
     const v = d.slide(e.clientX);
     if (+d.el.value === v) return;
     d.el.value = v;
-    d.el.dispatchEvent(new Event('input', { bubbles: true }));
+    sendFingerInput(d.el);
   });
   const end = (e) => {
     if (!d || e.pointerId !== d.id) return;
@@ -3268,7 +3285,7 @@ function setupTouchSliders() {
     const v = d.slide ? d.slide(x) : valueAt(d.el, x, d.rect);
     if (+d.el.value === v) return;
     d.el.value = v;
-    d.el.dispatchEvent(new Event('input', { bubbles: true }));
+    sendFingerInput(d.el);
     ringAt(d);
   };
   const ringFor = (el, e) => {
