@@ -3,7 +3,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const MAX_SIDE = 2560; // bigger photos are scaled down to this to keep things fast
+const MAX_SIDE = 4096; // bigger photos are scaled down to this. Exports can't be sharper than this, so a
+// normal 12 MP phone photo (4032 x 3024) has to fit. 4096 x 4096 is also the most an iPhone can draw.
 const JSZIP_URL = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm';
 const UPNG_URL = 'https://cdn.jsdelivr.net/npm/upng-js@2.1.0/+esm';
 
@@ -2744,7 +2745,7 @@ function closePhoto() {
 
 async function addBackgroundImage(file) {
   try {
-    const canvas = await decodeImage(file, 2560);
+    const canvas = await decodeImage(file);
     const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
     const id = 'bg' + Date.now();
     state.bgImages.set(id, { canvas, mean: meanColor(data) });
@@ -2877,6 +2878,9 @@ function syncUI() {
     b.classList.toggle('active', sideOpen && b.dataset.panel === state.panel);
   }
   $('.workspace').classList.toggle('noside', !sideOpen);
+  // phones: Adjust, Face and Body put the tools row away, so the photo gets that space
+  $('.topbar').classList.toggle('toolsAway', sideOpen && ['adjust', 'face', 'body'].includes(state.panel));
+  $('#railBack').disabled = !sideOpen;
   for (const p of $$('[data-pane]')) p.hidden = p.dataset.pane !== state.panel;
   if (state.panel) $('#panelTitle').textContent = PANEL_TITLES[state.panel];
   for (const b of $$('[data-warp]')) b.classList.toggle('active', b.dataset.warp === state.warp.mode);
@@ -3306,8 +3310,8 @@ function setupPanel() {
       const was = state.panel;
       state.panel = state.panel === b.dataset.panel ? null : b.dataset.panel;
       if (state.panel === 'text') { openTextPanel(); return; }
-      if (was === 'text' && state.tool === 'text') state.tool = 'view';
       if (was === 'bg' && state.panel !== 'bg') leaveBgPicking();
+      putToolAway(); // the picked tool's slider and options must not stay on top of the panel
       // Relight: dragging on the photo moves the light while its panel is open
       if (state.panel === 'relight') state.lightPlacing = true;
       if (state.panel === 'shape') { state.cropShape = 'free'; state.cropBox = null; }
@@ -3317,6 +3321,7 @@ function setupPanel() {
     });
   }
   $('#panelClose').addEventListener('click', () => { if (state.panel === 'text' && state.tool === 'text') state.tool = 'view'; if (state.panel === 'bg') leaveBgPicking(); state.panel = null; syncUI(); requestRender(); });
+  $('#railBack').addEventListener('click', () => $('#panelClose').click()); // phones: the arrow in the bottom bar
   // Relight
   $('#lightMove').addEventListener('click', () => { state.lightPlacing = !state.lightPlacing; syncUI(); requestRender(); });
   $('#lightFace').addEventListener('click', () => {
@@ -3534,7 +3539,11 @@ function setupPanel() {
     if (state.doc) toast('Model changed. Use "Run the tool again" in Settings to redo this photo.');
   });
   // tools
-  for (const b of $$('[data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool));
+  // click a tool to pick it, click it again to put it away (Spot fix counts as Retouch)
+  for (const b of $$('[data-tool]')) b.addEventListener('click', () => {
+    const on = b.dataset.tool === (state.tool === 'heal' ? 'retouch' : state.tool);
+    setTool(on ? 'view' : b.dataset.tool);
+  });
   for (const b of $$('[data-erasemode]')) b.addEventListener('click', () => setTool(b.dataset.erasemode));
   // "Fix outline" (Relight, Text behind the person): straight to Restore, painting the subject outline
   for (const b of $$('[data-fix-outline]')) b.addEventListener('click', () => {
@@ -3658,6 +3667,16 @@ function revertTool() {
   state.toolStart = { tool: state.tool, doc: state.doc, snap: snapshot() };
   syncUI();
   toast(`Took back all your ${TOOL_DONE[state.tool]} since you picked this tool. Undo brings it back.`);
+}
+
+// Back to the neutral view: hides the picked tool's slider, options bar and brush circle.
+function putToolAway() {
+  if (state.tool === 'view') return;
+  state.tool = 'view';
+  state.addBack = false;
+  state.sel = null;
+  state.retouch.picking = false;
+  $('#brushCursor').hidden = true;
 }
 
 function setTool(tool) {
@@ -4906,7 +4925,9 @@ function stretchApply() {
   const nb = Math.max(1, Math.round(band * (1 + st.amount / 100)));
   const L0 = b.dir === 'v' ? b.H : b.W;
   const L = L0 - band + nb;
-  if (L > MAX_SIDE * 2) return toast('The photo would get too big. Try a smaller amount.', true);
+  const area = L * (b.dir === 'v' ? b.W : b.H);
+  // phones can't draw a picture with more than 4096 x 4096 pixels in it
+  if (L > MAX_PX || (PHONE && area > 4096 * 4096)) return toast('The photo would get too big. Try a smaller amount.', true);
   const m = st.smooth ? stretchMapSmooth(L0, b.A, b.B, nb) : stretchMap(L0, b.A, b.B, nb);
   const p = stretchArray(b.photo, b.W, b.H, 4, b.dir, m);
   const mk = stretchArray(b.mask, b.W, b.H, 1, b.dir, m);
