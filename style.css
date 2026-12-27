@@ -110,7 +110,7 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 .rail button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .rail button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .rail button:disabled { opacity: .35; cursor: default; }
-#railBack { display: none; } /* phones only, see below */
+#railBack, .rail .sectBtn { display: none; } /* phones only, see below */
 .railSep { flex: none; height: 1px; margin: 6px 6px; background: rgba(var(--gold-rgb), .3); }
 
 /* ---- Tools row in the top bar ---- */
@@ -308,7 +308,6 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 .zoombar .zbIcon:disabled { opacity: .4; cursor: default; }
 .zoombar .zbIcon.active { background: var(--accent-soft); color: var(--accent); }
 .zbSep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
-#zoomReset { font-size: 12px; min-width: 52px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(var(--shade-rgb), .7); backdrop-filter: blur(2px); z-index: 5; padding: 20px; }
 .busyCard { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 14px; display: grid; gap: 8px; width: max-content; max-width: 100%; }
@@ -356,7 +355,10 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 .group.fold h3::before { content: '\25B8'; color: var(--muted); transition: transform .15s; }
 .group.fold.open h3::before { transform: rotate(90deg); }
 .group.fold h3:hover { filter: brightness(1.25); }
-.group.fold:not(.open) > :not(h3):not(.groupHead):not(.foldNote) { display: none !important; }
+.group.fold:not(.open):not(.picked) > :not(h3):not(.groupHead):not(.foldNote) { display: none !important; }
+@media (min-width: 821px) { /* .picked = the section shown on phones; computers fold as usual */
+  .group.fold.picked:not(.open) > :not(h3):not(.groupHead):not(.foldNote) { display: none !important; }
+}
 .group.fold h3 .ico { color: var(--gold); }
 .foldReset {
   margin-left: auto; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px;
@@ -783,7 +785,7 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
   .viewbar .miniSeg button { padding: 3px 6px; font-size: 11px; }
   .viewbar .ico.sm, .viewbar .miniSeg .ico.sm { width: 12px; height: 12px; }
   .viewbar .sizeBtn { width: 26px; height: 26px; font-size: 10px; }
-  /* the zoom bar (with Before/After) is wide here: the slider gets its own line above it */
+  /* the zoom bar is wide here: the slider gets its own line above it */
   .photoSliders { left: 10px; bottom: 54px; transform: none; width: auto; right: 10px; min-width: 0; }
   .photoSlider { height: 34px; padding: 0 10px; gap: 8px; font-size: 11px; }
   .photoSlider output { min-width: 38px; font-size: 11px; }
@@ -814,6 +816,13 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
   .rail #railBack:disabled { opacity: 1; }
   .rail #railBack:disabled .ico { opacity: .35; }
 
+  /* Adjust, Face, Body: the bar shows the panel's sections, and the panel only the picked one */
+  .rail[data-sect]:not([data-sect=""]) [data-panel] { display: none; }
+  .rail .sectBtn.on { display: flex; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+  .sect:not(.picked), .offSect, .sect .foldNote, .sculptSliders .sect > h3 { display: none; }
+  .group.fold.sect h3::before { display: none; }
+  .group.sect, .sculptSliders .group.sect:last-of-type { border-bottom: 0; padding-bottom: 0; }
+
   /* no tool picked: no empty strip under the photo */
   .viewbar:not(:has(.opt:not([hidden]):not([data-tools="text"]))) { display: none; }
 
@@ -823,34 +832,38 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
   .panel .slider { gap: 2px 8px; font-size: 14px; font-weight: 600; }
   .panel .slider output { font-size: 14px; color: var(--text); }
 
-  /* ruler sliders: small ticks, a taller tick every fifth and a gold needle. The needle is drawn in
-     the middle of a 12px knob, so the touch math in app.js (knob middle 6px in) still fits. */
+  /* ruler sliders: the gold needle stays in the middle and the ruler slides under it. The whole
+     range is --len wide (app.js reads it); --pos and --zero (0 to 1) say where the value and 0 are. */
   .panel input[type="range"]:not(.ccTrack):not(.hueBar), .photoSlider input[type="range"] {
     --fill: none;
+    --len: 320px;
     --tick: color-mix(in srgb, var(--muted) 55%, transparent);
+    --shift: calc(50% + (.5 - var(--pos, 0)) * var(--len));
+    --needle: linear-gradient(var(--accent), var(--accent)) 50% 50% / 3px 24px no-repeat;
     --ruler:
-      linear-gradient(90deg, transparent 19.5px, var(--muted) 19.5px 20.5px, transparent 20.5px) 50% 50% / 40px 12px repeat-x,
-      linear-gradient(90deg, transparent 3.5px, var(--tick) 3.5px 4.5px, transparent 4.5px) 50% 50% / 8px 6px repeat-x;
-    height: 30px; padding: 0; background: var(--ruler);
+      repeating-linear-gradient(90deg, var(--muted) 0 1px, transparent 1px 40px) var(--shift) 50% / calc(var(--len) + 1px) 12px no-repeat,
+      repeating-linear-gradient(90deg, var(--tick) 0 1px, transparent 1px 8px) var(--shift) 50% / calc(var(--len) + 1px) 6px no-repeat;
+    height: 34px; padding: 0; background: var(--needle), var(--ruler);
   }
-  /* sliders that go both ways: a tall mark where 0 is */
+  /* sliders that go both ways: a tall mark where 0 is, moving with the ruler */
   .panel input[type="range"].twoWay:not(.ccTrack):not(.hueBar) {
-    background: linear-gradient(var(--text), var(--text)) calc(5.5px + (100% - 11px) * var(--zero)) 50% / 1px 18px no-repeat, var(--ruler);
+    background: var(--needle),
+      linear-gradient(var(--text), var(--text)) calc(50% + (var(--zero) - var(--pos, 0)) * var(--len)) 50% / 1px 18px no-repeat,
+      var(--ruler);
   }
-  .panel input[type="range"]:not(.ccTrack):not(.hueBar)::-webkit-slider-runnable-track,
-  .photoSlider input[type="range"]::-webkit-slider-runnable-track { height: 24px; }
+  /* the browser's own knob is hidden: the needle above replaces it */
   .panel input[type="range"]:not(.ccTrack):not(.hueBar)::-webkit-slider-thumb,
-  .photoSlider input[type="range"]::-webkit-slider-thumb {
-    width: 12px; height: 24px; margin-top: 0; border-radius: 0; box-shadow: none; transform: none;
-    background: linear-gradient(var(--accent), var(--accent)) 50% 50% / 3px 100% no-repeat;
-  }
-  .panel input[type="range"]:not(.ccTrack):not(.hueBar)::-moz-range-track,
-  .photoSlider input[type="range"]::-moz-range-track { height: 24px; }
+  .photoSlider input[type="range"]::-webkit-slider-thumb { background: none; box-shadow: none; }
   .panel input[type="range"]:not(.ccTrack):not(.hueBar)::-moz-range-thumb,
-  .photoSlider input[type="range"]::-moz-range-thumb {
-    width: 12px; height: 24px; border-radius: 0; box-shadow: none;
-    background: linear-gradient(var(--accent), var(--accent)) 50% 50% / 3px 100% no-repeat;
-  }
+  .photoSlider input[type="range"]::-moz-range-thumb { background: none; box-shadow: none; }
+  .photoSlider input[type="range"] { pointer-events: none; }
+}
+
+/* Phones and tablets: drag sideways anywhere on a slider's row (name, number or bar) to change it.
+   app.js does the dragging; up and down still scrolls the panel. */
+@media (max-width: 820px), (pointer: coarse) {
+  label.slider { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  label.slider input[type="range"] { pointer-events: none; }
 }
 
 /* ============ Themes (Settings > Theme) ============ */

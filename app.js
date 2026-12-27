@@ -64,8 +64,6 @@ const state = {
   doc: null,
   s: defaultSettings(),
   tool: 'view', // 'view' = neutral: drag pans and pinch zooms the view; the photo only moves once Move is picked
-  compare: false,
-  comparePos: 0.5,
   peek: false, // true while the "hold to see the original" button is held
   // size = the brush in use; sizes = what each brush tool last used (Erase, Restore, Fill in)
   brush: { size: 40, sizes: { erase: 40, restore: 40, heal: 40 }, soft: 50, smart: false, tolerance: 30 },
@@ -1324,35 +1322,6 @@ function drawPeek(ctx, doc, s, ow, oh) {
   ctx.restore();
 }
 
-function drawCompare(ctx, doc, s, ow, oh) {
-  const x = state.comparePos * ow;
-  const unit = Math.max(ow, oh) / 1000;
-  drawBefore(ctx, doc, s, ow, oh, x);
-
-  ctx.save();
-  ctx.fillStyle = '#fff';
-  ctx.shadowColor = 'rgba(0,0,0,.5)';
-  ctx.shadowBlur = 6 * unit;
-  ctx.fillRect(x - 1.5 * unit, 0, 3 * unit, oh);
-  ctx.beginPath();
-  ctx.arc(x, oh / 2, 18 * unit, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#7e2f22';
-  ctx.font = `600 ${14 * unit}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('◀ ▶', x, oh / 2);
-  ctx.font = `600 ${16 * unit}px system-ui, sans-serif`;
-  ctx.fillStyle = 'rgba(0,0,0,.55)';
-  const pad = 14 * unit;
-  ctx.textAlign = 'left';
-  ctx.fillText('Before', pad, pad * 1.5);
-  ctx.textAlign = 'right';
-  ctx.fillText('After', ow - pad, pad * 1.5);
-  ctx.restore();
-}
-
 // ---------------------------------------------------------------- screen rendering
 const view = $('#view');
 const vctx = view.getContext('2d');
@@ -1407,9 +1376,9 @@ function drawFrame() {
   }
   render(vctx, doc, state.s, ow, oh, { ghost: state.tool !== 'move' && state.tool !== 'text' && state.panel !== 'shape' });
   if (isSelecting() && state.sel) drawSelection(vctx, doc, state.s, ow, oh);
-  if (state.tool === 'stretch' && !state.compare) drawStretchLines(vctx, doc, state.s, ow, oh);
-  if (outlineMode() && !state.compare && !state.peek) drawOutlineTint(vctx, doc, state.s, ow, oh);
-  if (state.lightPlacing && !state.compare) drawLightMark(vctx, doc, state.s, ow, oh);
+  if (state.tool === 'stretch') drawStretchLines(vctx, doc, state.s, ow, oh);
+  if (outlineMode() && !state.peek) drawOutlineTint(vctx, doc, state.s, ow, oh);
+  if (state.lightPlacing) drawLightMark(vctx, doc, state.s, ow, oh);
   if (healCanvas) {
     vctx.save();
     applySubjectTransform(vctx, doc, state.s, ow, oh);
@@ -1417,13 +1386,12 @@ function drawFrame() {
     vctx.drawImage(healCanvas, -doc.W / 2, -doc.H / 2);
     vctx.restore();
   }
-  if (!state.peek && !state.compare) {
+  if (!state.peek) {
     if (cropActive()) drawCropBox(vctx, ow, oh);
     else if (state.tool === 'text') drawTextSel(vctx, ow, oh);
   }
   positionTextEdit();
   if (state.peek) drawPeek(vctx, doc, state.s, ow, oh);
-  else if (state.compare) drawCompare(vctx, doc, state.s, ow, oh);
   updateExportInfo();
   if (sculpt.coverOff) { sculpt.coverOff = false; sculptPrevEnd(); }
 }
@@ -1433,7 +1401,7 @@ function drawFrame() {
 // other shape keeps the box at its ratio. Cropping makes the page the box. The picture is not
 // resampled: the subject, the text and the photo's own background stay where they were.
 const SHAPE_RATIOS = { square: 1, portrait: 4 / 5, story: 9 / 16, landscape: 16 / 9, passport: 35 / 45, circle: 1 };
-const cropActive = () => state.panel === 'shape' && !!state.doc && !state.compare && !state.peek && ensureCropBox();
+const cropActive = () => state.panel === 'shape' && !!state.doc && !state.peek && ensureCropBox();
 const shapeRatio = (shape) => (shape === 'original' ? state.doc.W / state.doc.H : SHAPE_RATIOS[shape] || 0);
 // The biggest box of the picked shape that fits on the page, in the middle (Free: the whole page).
 function shapeBox(shape, pw, ph) {
@@ -2613,7 +2581,6 @@ async function openFile(file) {
     state.s.cropRound = false;
     state.cropBox = null;
     state.picking = false;
-    state.compare = false;
     state.sel = null;
     stretchReset(true);
     resetViewZoom();
@@ -2629,7 +2596,6 @@ async function openFile(file) {
     $('#closePhotoBtn').hidden = false;
     $('#photoSliders').hidden = false;
     $('#downloadBtn2').disabled = false;
-    $('#compareBtn').disabled = false;
     $('#rasterizeBtn').disabled = false;
     $('#peekBtn').disabled = false;
     $('#downloadBtn').disabled = false;
@@ -2675,7 +2641,6 @@ async function rasterize() {
     state.textSel = -1;
     state.cropBox = null;
     state.picking = false;
-    state.compare = false;
     state.sel = null;
     stretchReset(true);
     resetViewZoom();
@@ -2723,7 +2688,6 @@ function closePhoto() {
   stretchReset(true);
   state.doc = null;
   state.sel = null;
-  state.compare = false;
   history.stack = [];
   history.index = -1;
   $('#canvasWrap').hidden = true;
@@ -2733,7 +2697,6 @@ function closePhoto() {
   $('#closePhotoBtn').hidden = true;
   $('#photoSliders').hidden = true;
   $('#downloadBtn2').disabled = true;
-  $('#compareBtn').disabled = true;
   $('#rasterizeBtn').disabled = true;
   state.rasterUndo = null;
   $('#peekBtn').disabled = true;
@@ -2881,6 +2844,7 @@ function syncUI() {
   // phones: Adjust, Face and Body put the tools row away, so the photo gets that space
   $('.topbar').classList.toggle('toolsAway', sideOpen && ['adjust', 'face', 'body'].includes(state.panel));
   $('#railBack').disabled = !sideOpen;
+  syncSections(sideOpen);
   for (const p of $$('[data-pane]')) p.hidden = p.dataset.pane !== state.panel;
   if (state.panel) $('#panelTitle').textContent = PANEL_TITLES[state.panel];
   for (const b of $$('[data-warp]')) b.classList.toggle('active', b.dataset.warp === state.warp.mode);
@@ -2898,21 +2862,20 @@ function syncUI() {
   updateOutput($('#rtSize'));
   $('#rtStrength').value = state.retouch.strength[state.retouch.mode];
   updateOutput($('#rtStrength'));
-  view.classList.toggle('brush', (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch') && !state.compare);
-  view.classList.toggle('selecting', isSelecting() && !state.compare);
+  view.classList.toggle('brush', (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch'));
+  view.classList.toggle('selecting', isSelecting());
   view.classList.toggle('picking', !!state.picking);
   $('#ccPick').classList.toggle('active', !!state.picking);
   $('#ccPick').textContent = state.picking ? 'Now click the photo…' : 'Pick from photo';
   updateCcLook();
-  view.classList.toggle('stretchV', state.tool === 'stretch' && state.stretch.dir === 'v' && !state.compare);
-  view.classList.toggle('stretchH', state.tool === 'stretch' && state.stretch.dir === 'h' && !state.compare);
+  view.classList.toggle('stretchV', state.tool === 'stretch' && state.stretch.dir === 'v');
+  view.classList.toggle('stretchH', state.tool === 'stretch' && state.stretch.dir === 'h');
   for (const b of $$('[data-sdir]')) b.classList.toggle('active', b.dataset.sdir === state.stretch.dir);
   for (const t of $$('[data-sdir-tip]')) t.hidden = t.dataset.sdirTip !== state.stretch.dir;
   $('#stretchAmt').value = state.stretch.amount;
   $('#stretchSmooth').checked = state.stretch.smooth;
   updateOutput($('#stretchAmt'));
   $('#stretchReset').disabled = !state.stretch.base || !state.stretch.amount;
-  $('#compareBtn').classList.toggle('active', state.compare);
   for (const b of $$('#swatches button')) b.classList.toggle('active', s.bg.type === 'color' && b.dataset.color === s.bg.color);
   for (const b of $$('#gradSwatches button')) b.classList.toggle('active', s.bg.type === 'gradient' && b.dataset.g1 === s.bg.g1 && b.dataset.g2 === s.bg.g2);
   for (const b of $$('#studioSwatches button')) b.classList.toggle('active', s.bg.type === 'studio' && b.dataset.color === s.bg.studio);
@@ -3205,7 +3168,8 @@ function setupSnapToZero() {
     paintTwoWay(el);
   }, true);
   document.addEventListener('dblclick', (e) => {
-    const el = e.target;
+    // on phones the row gets the tap, not the slider in it
+    const el = e.target instanceof Element && e.target.closest('label.slider')?.querySelector('input[type="range"]') || e.target;
     if (!isTwoWay(el) || el.value == 0) return;
     el.value = 0;
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3222,6 +3186,59 @@ function setupSnapToZero() {
   }).observe(document.body, { childList: true, subtree: true });
 }
 
+// How long a slider's moving ruler is on screen, in px (phones only). 0 = a normal slider with a knob.
+const rulerLen = (el) => parseFloat(getComputedStyle(el).getPropertyValue('--len')) || 0;
+// Drag from where the value already is: returns x -> new value. A ruler follows the finger, so
+// pulling it left brings up higher numbers; a knob goes the same way as the finger.
+function slideFrom(el, x0) {
+  const min = +el.min || 0, max = el.max === '' ? 100 : +el.max, step = +el.step || 1;
+  const ruler = rulerLen(el);
+  const perPx = (max - min) / (ruler ? -ruler : Math.max(1, el.getBoundingClientRect().width - 12));
+  let v0 = +el.value;
+  return (x) => {
+    const raw = v0 + (x - x0) * perPx, v = clamp(raw, min, max);
+    if (raw !== v) { v0 = v; x0 = x; } // past the end: turning back works at once
+    return clamp(+(min + Math.round((v - min) / step) * step).toFixed(4), min, max);
+  };
+}
+
+// Phones and tablets, sliders in the panels: a sideways drag anywhere on the row changes the value,
+// so nobody has to hit the small knob. An up or down drag is left to the browser: it scrolls the panel.
+function setupRowSliders() {
+  let d = null; // { el, row, id, x, y, slide } - slide is set once the drag is clearly sideways
+  document.addEventListener('pointerdown', (e) => {
+    if (d || !e.isPrimary || e.button || !(e.target instanceof Element)) return;
+    const row = e.target.closest('label.slider'), el = row?.querySelector('input[type="range"]');
+    if (!el || el.disabled || getComputedStyle(el).pointerEvents !== 'none') return; // computer: the browser's own drag
+    d = { el, row, id: e.pointerId, x: e.clientX, y: e.clientY, slide: null };
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.slide) {
+      const dx = Math.abs(e.clientX - d.x), dy = Math.abs(e.clientY - d.y);
+      if (dy > 8 && dy > dx) { d = null; return; }
+      if (dx < 5 || dx <= dy) return;
+      d.slide = slideFrom(d.el, e.clientX);
+      try { d.row.setPointerCapture(d.id); } catch { /* pointer already gone */ }
+      return;
+    }
+    const v = d.slide(e.clientX);
+    if (+d.el.value === v) return;
+    d.el.value = v;
+    d.el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const end = (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const { el, slide } = d;
+    d = null;
+    if (slide) el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  document.addEventListener('pointerup', end, true);
+  document.addEventListener('pointercancel', end, true);
+  // once it is a slider drag, the panel must not start scrolling
+  document.addEventListener('touchmove', (e) => { if (d?.slide && e.cancelable) e.preventDefault(); }, { passive: false });
+}
+
 // Sliders by finger: the bar itself is thin and phones often miss it or drop the drag, so a
 // touch anywhere on the slider's pill (or its pop-up box) moves the knob, and the app moves it.
 // The brush size sliders also show the brush circle, at its real size, where you pressed.
@@ -3229,7 +3246,7 @@ function setupTouchSliders() {
   const sizeIds = new Set(['brushSize', 'warpSize', 'rtSize']);
   const holder = (t) => t instanceof Element && t.closest('.photoSlider, .sizePop2');
   const rangeOf = (t) => {
-    // only the tool sliders: sliders in the side panels stay the browser's, so panels still scroll
+    // only the tool sliders: the ones in the panels are in setupRowSliders, so panels still scroll
     return holder(t)?.querySelector('input[type="range"]') || null;
   };
   const valueAt = (el, x, rect) => {
@@ -3248,7 +3265,7 @@ function setupTouchSliders() {
     showSizePop(d.ring, `Brush size ${curBrushSize()} px`);
   };
   const setVal = (d, x) => {
-    const v = valueAt(d.el, x, d.rect);
+    const v = d.slide ? d.slide(x) : valueAt(d.el, x, d.rect);
     if (+d.el.value === v) return;
     d.el.value = v;
     d.el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -3274,6 +3291,7 @@ function setupTouchSliders() {
     const own = e.pointerType !== 'mouse' || e.target !== el;
     if (!own && !sizeIds.has(el.id)) return;
     drag = { el, id: e.pointerId, own, ring: ringFor(el, e), rect: el.getBoundingClientRect() };
+    if (rulerLen(el)) drag.slide = slideFrom(el, e.clientX); // phones: pull the ruler from where it is
     if (own) {
       e.preventDefault();
       try { (holder(e.target) || el).setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
@@ -3304,6 +3322,7 @@ function setupPanel() {
   document.addEventListener('pointerup', endSliding);
   document.addEventListener('pointercancel', endSliding);
   setupTouchSliders();
+  setupRowSliders();
   // left panels: click a button to open its panel, click it again to close it
   for (const b of $$('[data-panel]')) {
     b.addEventListener('click', () => {
@@ -3688,7 +3707,6 @@ function setTool(tool) {
   state.tool = tool;
   if (tool !== 'text' && state.panel === 'text') state.panel = null; // picking another tool closes the Text panel
   if (state.brush.sizes[tool] != null) state.brush.size = state.brush.sizes[tool]; // each brush tool has its own size
-  state.compare = false;
   if (!isBrushTool()) $('#brushCursor').hidden = true;
   syncUI();
   requestRender();
@@ -5302,7 +5320,7 @@ const pointers = new Map();
 let gesture = null;
 
 // ---- quick size change: right-click (mouse) or press and hold (touch), then slide left/right
-const hasBrushSize = () => !!state.doc && !state.compare && (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch');
+const hasBrushSize = () => !!state.doc && (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch');
 function showSizePop(g, text) {
   const pop = $('#sizePop'), size = curBrushSize();
   pop.hidden = false;
@@ -5487,7 +5505,7 @@ function pinchInfo() {
 
 function updateBrushCursor(e) {
   const cur = $('#brushCursor');
-  const show = state.doc && (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch') && !state.compare && e && e.pointerType !== 'touch';
+  const show = state.doc && (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch') && e && e.pointerType !== 'touch';
   cur.hidden = !show;
   if (!show) return;
   const wr = $('#canvasWrap').getBoundingClientRect();
@@ -5509,8 +5527,6 @@ function applyViewZoom() {
   vz.tx = clamp(vz.tx, -mx, mx);
   vz.ty = clamp(vz.ty, -my, my);
   view.style.transform = vz.z === 1 && !vz.tx && !vz.ty ? '' : `translate(${vz.tx}px, ${vz.ty}px) scale(${vz.z})`;
-  const pct = `${Math.round(vz.z * 100)}%`, zr = $('#zoomReset');
-  if (zr.textContent !== pct) zr.textContent = pct;
 }
 // Zoom so the point under (clientX, clientY) stays in place.
 function zoomAt(clientX, clientY, newZ) {
@@ -5566,7 +5582,6 @@ function resetViewZoom() {
 function setupPointer() {
   $('#zoomIn').addEventListener('click', () => zoomBy(1.5));
   $('#zoomOut').addEventListener('click', () => zoomBy(1 / 1.5));
-  $('#zoomReset').addEventListener('click', resetViewZoom);
 
   // Hold Space and drag to move around while zoomed in.
   window.addEventListener('keydown', (e) => {
@@ -5624,12 +5639,6 @@ function setupPointer() {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     clearLongPress();
     const p = toCanvasPoint(e);
-    if (state.compare) {
-      gesture = { type: 'compare' };
-      state.comparePos = clamp(p.x / view.width, 0, 1);
-      requestRender();
-      return;
-    }
     if (pointers.size === 2 && state.tool === 'move') {
       gesture = { type: 'pinch', start: pinchInfo(), t0: { ...state.s.t } };
       return;
@@ -5801,9 +5810,7 @@ function setupPointer() {
       cropDrag(p);
       return;
     }
-    if (gesture.type === 'compare') {
-      state.comparePos = clamp(p.x / view.width, 0, 1);
-    } else if (gesture.type === 'textSize') {
+    if (gesture.type === 'textSize') {
       const tx = selText();
       if (tx) {
         tx.size = Math.round(clamp((gesture.s0 * Math.hypot(p.x - gesture.cx, p.y - gesture.cy)) / gesture.d0, 1, 100) * 10) / 10;
@@ -5873,7 +5880,7 @@ function setupPointer() {
       if (gesture.type === 'warp') warpEnd();
       if (gesture.type === 'retouch') rtEnd(gesture);
       if (gesture.type === 'stroke' && gesture.src) state.doc.origMean = meanColor(state.doc.origData);
-      if (!['compare', 'pan', 'viewpinch', 'stretchLine', 'crop'].includes(gesture.type)) pushHistory();
+      if (!['pan', 'viewpinch', 'stretchLine', 'crop'].includes(gesture.type)) pushHistory();
       gesture = null;
     } else if (gesture && gesture.type === 'viewpinch' && pointers.size < 2) {
       gesture = null; // lifting one finger ends the zoom; it does not start painting
@@ -5884,7 +5891,7 @@ function setupPointer() {
   };
   view.addEventListener('pointerup', end);
   view.addEventListener('dblclick', (e) => {
-    if (!state.doc || state.compare || state.peek) return;
+    if (!state.doc || state.peek) return;
     const i = textHit(toCanvasPoint(e));
     if (i < 0) return;
     if (state.tool !== 'text') openTextPanel();
@@ -5895,7 +5902,7 @@ function setupPointer() {
   view.addEventListener('contextmenu', (e) => { if (isSelecting() || hasBrushSize()) e.preventDefault(); });
 
   view.addEventListener('wheel', (e) => {
-    if (!state.doc || state.compare) return;
+    if (!state.doc) return;
     e.preventDefault();
     if (e.altKey && state.tool !== 'move' && state.tool !== 'view') {
       setBrushSize(curBrushSize() * Math.exp(-e.deltaY * 0.002));
@@ -7152,8 +7159,62 @@ function buildSculptUI() {
   }
 }
 
+// Phones: with Adjust, Face or Body open, the bottom bar shows that panel's own sections (Light,
+// Color, Film...) instead of the panel buttons, and the panel shows only the picked section.
+// The style sheet does the swapping, so on computers nothing changes.
+const SECT_ICONS = {
+  adjust: ['sun', 'drop', 'film', 'detail', 'adjust'],
+  face: ['s-hair', 's-forehead', 's-brows', 'eye', 's-nose', 's-mouth', 'face'],
+  body: ['s-neck', 's-arm', 's-waist', 's-legs'],
+};
+const sections = {}; // panel -> { secs, btns, at }
+let railX = 0; // how far the panel buttons were scrolled, to put them back
+function setupSections() {
+  for (const panel of Object.keys(SECT_ICONS)) {
+    const pane = $(`[data-pane="${panel}"]`);
+    const secs = $$(panel === 'adjust' ? '.group.fold' : '.sculptSliders > .group', pane);
+    const set = sections[panel] = { secs, btns: [], at: 0 };
+    secs.forEach((sec, i) => {
+      sec.classList.add('sect');
+      // the title's own words, without the Reset button inside it
+      const name = [...sec.querySelector('h3').childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+      const b = document.createElement('button');
+      b.className = 'sectBtn';
+      b.innerHTML = `<svg class="ico"><use href="#i-${SECT_ICONS[panel][i]}"/></svg><span></span>`;
+      b.lastChild.textContent = name.replace(' and ', ' & ');
+      b.addEventListener('click', () => {
+        set.at = i;
+        syncSections(true);
+        $('.panel').scrollTop = 0;
+        b.scrollIntoView({ block: 'nearest', inline: 'center' });
+      });
+      $('.rail').append(b);
+      set.btns.push(b);
+    });
+  }
+}
+function syncSections(open) {
+  const rail = $('.rail'), now = open && sections[state.panel] ? state.panel : '';
+  for (const [panel, set] of Object.entries(sections)) {
+    set.btns.forEach((b, i) => {
+      b.classList.toggle('on', panel === now);
+      b.classList.toggle('active', i === set.at);
+    });
+    set.secs.forEach((sec, i) => sec.classList.toggle('picked', i === set.at));
+  }
+  // "Tap an arm or leg" only helps in the sections that have arm or leg sliders
+  const body = sections.body;
+  if (body) $('#limbPick').parentElement.classList.toggle('offSect', !body.secs[body.at].querySelector('[data-limb]'));
+  const was = rail.dataset.sect || '';
+  if (was === now) return;
+  if (!was) railX = rail.scrollLeft;
+  rail.dataset.sect = now;
+  rail.scrollLeft = now ? 0 : railX;
+}
+
 function setupSculpt() {
   buildSculptUI();
+  setupSections();
   for (const el of $$('[data-sculpt]')) {
     const [kind, key] = el.dataset.sculpt.split('.');
     el.addEventListener('input', () => {
@@ -7257,11 +7318,6 @@ $('#undoBtn').addEventListener('click', undo);
 $('#redoBtn').addEventListener('click', redo);
 $('#closePhotoBtn').addEventListener('click', closePhoto);
 $('#rasterizeBtn').addEventListener('click', rasterize);
-$('#compareBtn').addEventListener('click', () => {
-  state.compare = !state.compare;
-  syncUI();
-  requestRender();
-});
 // Hold to see the whole original photo; let go to see the result again.
 {
   const btn = $('#peekBtn');
