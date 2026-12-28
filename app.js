@@ -1,6 +1,6 @@
 // Vistage — everything runs in the browser. No photo ever leaves the device.
 
-import { defaultAdjust, clamp, cl01, blurFloat, hexRgb, rgbToHsl, hslToRgb, makeColorEdit, brightPass, adjustPixels, lumBlur, blurReach } from './adjust-core.js?v=84';
+import { defaultAdjust, clamp, cl01, blurFloat, hexRgb, rgbToHsl, hslToRgb, makeColorEdit, brightPass, adjustPixels, lumBlur, blurReach } from './adjust-core.js?v=85';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -663,7 +663,7 @@ for (const t of ['touchstart', 'touchend', 'touchcancel']) window.addEventListen
 
 function helper(kind) {
   if (helpers[kind]) return helpers[kind];
-  const w = new Worker('adjust-worker.js?v=84', { type: 'module' });
+  const w = new Worker('adjust-worker.js?v=85', { type: 'module' });
   w.onmessage = ({ data }) => { const done = helpWaits.get(data.id); helpWaits.delete(data.id); done?.(data.out); };
   w.onerror = (e) => {
     // no helper (old browser, or it could not load): the page does the work itself, as before
@@ -678,7 +678,7 @@ function helper(kind) {
 }
 function adjustHelp() {
   if (helpOff) return false;
-  try { helper('quick'); helper('full'); return !helpOff; } catch { helpOff = true; return false; }
+  try { for (let i = 0; i < QUICK_N; i++) helper('quick' + i); helper('full'); return !helpOff; } catch { helpOff = true; return false; }
 }
 function askHelper(kind, msg, transfer = []) {
   return new Promise((done) => {
@@ -688,29 +688,56 @@ function askHelper(kind, msg, transfer = []) {
   });
 }
 // Redo a small copy with the newest slider values. One at a time: steps that come in meanwhile are
-// skipped, only the last one counts, so nothing piles up.
+// skipped, only the last one counts, so nothing piles up. Several helpers each do a part of the rows.
+// If that still takes too long to follow the finger, a copy half as wide is used while the slider
+// moves (coarse), and the sharper one follows as soon as it rests or is let go.
+const QUICK_N = clamp((navigator.hardwareConcurrency || 4) - 2, 1, 4);
+const QUICK_MS = 40; // slower than this per step looks late
+let quickCost = 0; // ms the sharper copy takes per step, as measured
 async function askQuick(q, settings) {
   q.settings = settings;
+  clearTimeout(q.rest);
   if (q.busy) { q.again = true; return; }
   q.busy = true;
   if (!q.slot) {
     q.slot = ++helpId;
-    helper('quick').postMessage({ t: 'src', slot: q.slot, src: q.src, alpha: q.alpha, w: q.w, h: q.h });
+    for (let i = 0; i < QUICK_N; i++) helper('quick' + i).postMessage({ t: 'src', slot: q.slot, src: q.src, alpha: q.alpha, w: q.w, h: q.h });
   }
+  let coarse;
   do {
     q.again = false;
-    const out = await askHelper('quick', { t: 'quick', slot: q.slot, ...q.settings() });
-    if (!out || q.dead) { q.busy = false; return; }
-    q.canvas.getContext('2d').putImageData(new ImageData(out, q.w, q.h), 0, 0);
+    coarse = state.sliding && !q.sharp && quickCost > QUICK_MS;
+    q.sharp = false;
+    const d = coarse ? 2 : 1, w = Math.ceil(q.w / d), h = Math.ceil(q.h / d);
+    const set = q.settings(), t0 = performance.now(), jobs = [];
+    for (let i = 0; i < QUICK_N; i++) {
+      const y0 = Math.round((h * i) / QUICK_N), y1 = Math.round((h * (i + 1)) / QUICK_N);
+      if (y1 > y0) jobs.push(askHelper('quick' + i, { t: 'quick', slot: q.slot, d, y0, y1, ...set }).then((out) => ({ out, y0, y1 })));
+    }
+    const parts = await Promise.all(jobs);
+    if (q.dead || parts.some((p) => !p.out)) { q.busy = false; return; }
+    const ms = (performance.now() - t0) * d * d;
+    quickCost = quickCost ? quickCost * 0.6 + ms * 0.4 : ms;
+    let to = q.canvas;
+    if (coarse) to = q.half ||= makeCanvas(w, h);
+    const cx = to.getContext('2d', { willReadFrequently: true });
+    for (const p of parts) cx.putImageData(new ImageData(p.out, w, p.y1 - p.y0), 0, p.y0);
+    if (coarse) {
+      const c = q.canvas.getContext('2d');
+      c.clearRect(0, 0, q.w, q.h);
+      c.drawImage(to, 0, 0, w * d, h * d);
+    }
     q.ready = true;
     requestRender();
   } while (q.again);
   q.busy = false;
+  if (coarse) q.rest = setTimeout(() => { if (!q.dead) { q.sharp = true; askQuick(q, q.settings); } }, state.sliding ? 120 : 0);
 }
 function dropQuick(q) {
   if (!q) return;
   q.dead = true;
-  if (q.slot) helpers.quick?.postMessage({ t: 'drop', slot: q.slot });
+  clearTimeout(q.rest);
+  if (q.slot) for (let i = 0; i < QUICK_N; i++) helpers['quick' + i]?.postMessage({ t: 'drop', slot: q.slot });
 }
 
 // The background with its sliders, for the screen: a small copy at once, the full-size one later.
@@ -1170,7 +1197,8 @@ function drawFrame() {
   frameQueued = false;
   const doc = state.doc;
   if (!doc) return;
-  if (state.stretch.drag) { drawStretchDrag(vctx, view.width, view.height); return; } // dragging the Stretch amount
+  if (state.stretch.drag) { drawStretchDrag(); return; } // dragging the Stretch amount
+  if (stretchSized) { stretchSized = false; view.style.width = view.style.height = ''; }
   flushSubject(true);
   const [ow, oh] = outSize(doc, state.s);
   if (view.width !== ow || view.height !== oh) {
@@ -3457,6 +3485,7 @@ function setupPanel() {
     if (state.stretch.dir === b.dataset.sdir) return;
     stretchCommit();
     state.stretch.dir = b.dataset.sdir;
+    stretchShowLines();
     syncUI();
     requestRender();
   });
@@ -3552,10 +3581,13 @@ function setTool(tool) {
   }
   if (tool !== state.tool) state.addBack = false; // each time Erase is picked it starts by erasing
   state.tool = tool;
+  // these panels use drags on the photo for themselves (crop box, light), so the tool would seem stuck
+  if (tool !== 'view') { state.lightPlacing = false; if (state.panel === 'shape') state.panel = null; }
   if (tool !== 'text' && state.panel === 'text') state.panel = null; // picking another tool closes the Text panel
   if (state.brush.sizes[tool] != null) state.brush.size = state.brush.sizes[tool]; // each brush tool has its own size
   if (!isBrushTool()) $('#brushCursor').hidden = true;
   syncUI();
+  if (tool === 'stretch') requestAnimationFrame(() => { stretchShowLines(); requestRender(); }); // once the photo has its new place
   requestRender();
 }
 
@@ -4666,14 +4698,35 @@ function warpCancel(g) {
 const STRETCH_MIN_GAP = 6;
 const stretchAxisLen = (doc, dir = state.stretch.dir) => (dir === 'v' ? doc.H : doc.W);
 
+// The part of the photo you can see now (cropped, zoomed in), from-to in photo pixels along dir.
+function stretchSeen(dir = state.stretch.dir) {
+  const doc = state.doc, L = stretchAxisLen(doc, dir), v = dir === 'v';
+  const r = view.getBoundingClientRect(), w = $('#canvasWrap').getBoundingClientRect();
+  if (!r.width || !r.height || Math.round(state.s.t.r) % 360) return [0, L];
+  const x0 = Math.max(r.left, w.left), x1 = Math.min(r.right, w.right), y0 = Math.max(r.top, w.top), y1 = Math.min(r.bottom, w.bottom);
+  const [ow, oh] = outSize(doc, state.s);
+  const at = (x, y) => { const p = toImagePoint({ x: ((x - r.left) / r.width) * ow, y: ((y - r.top) / r.height) * oh }, ow, oh); return clamp(v ? p.y : p.x, 0, L); };
+  const a = at(x0, y0), b = at(x1, y1), lo = Math.min(a, b), hi = Math.max(a, b);
+  return hi - lo < STRETCH_MIN_GAP * 4 ? [0, L] : [lo, hi];
+}
 function stretchLines() {
   const st = state.stretch, doc = state.doc;
   const L = stretchAxisLen(doc);
   let l = st.lines[st.dir];
-  if (!l) l = st.lines[st.dir] = [Math.round(L * 0.45), Math.round(L * 0.75)];
+  if (!l) {
+    const [lo, hi] = stretchSeen();
+    l = st.lines[st.dir] = [Math.round(lo + (hi - lo) * 0.45), Math.round(lo + (hi - lo) * 0.75)];
+  }
   l[0] = clamp(l[0], 0, L - STRETCH_MIN_GAP);
   l[1] = clamp(l[1], l[0] + STRETCH_MIN_GAP, L);
   return l;
+}
+// Stretch picked: if both lines are out of sight (cropped away, or zoomed in elsewhere), put them where you look.
+function stretchShowLines() {
+  const st = state.stretch, l = st.lines[st.dir];
+  if (!state.doc || !l) return;
+  const [lo, hi] = stretchSeen(), seen = (v) => v >= lo && v <= hi;
+  if (!seen(l[0]) && !seen(l[1])) { stretchCommit(); st.lines[st.dir] = null; }
 }
 
 // Forget the slider's starting point: the current photo becomes the new start.
@@ -4731,7 +4784,8 @@ function stretchMapSmooth(L0, A, B, nb) {
     i1[o] = Math.min(L0 - 1, a + 1);
     f[o] = s - a;
   }
-  return { L, i0, i1, f, A2: Math.round(O[A] / sc), B2: Math.round(O[B] / sc) };
+  const pos = (u) => { const j = Math.min(L0 - 1, Math.floor(u)); return (O[j] + (O[j + 1] - O[j]) * (u - j)) / sc; };
+  return { L, i0, i1, f, pos, A2: Math.round(O[A] / sc), B2: Math.round(O[B] / sc) };
 }
 
 // Resample photo (4 values per pixel) or mask (1 value) along one axis.
@@ -4783,7 +4837,7 @@ function stretchApply() {
   if (!doc) return;
   if (!st.base) {
     const [A, B] = stretchLines();
-    st.base = { W: doc.W, H: doc.H, photo: doc.origData, mask: doc.mask, aiMask: doc.aiMask, A, B, dir: st.dir };
+    st.base = { s: clone(state.s), W: doc.W, H: doc.H, photo: doc.origData, mask: doc.mask, aiMask: doc.aiMask, A, B, dir: st.dir };
   }
   const b = st.base;
   const band = b.B - b.A;
@@ -4798,27 +4852,57 @@ function stretchApply() {
   const mk = stretchArray(b.mask, b.W, b.H, 1, b.dir, m);
   const ai = b.aiMask === b.mask ? mk : b.aiMask ? stretchArray(b.aiMask, b.W, b.H, 1, b.dir, m) : null;
   resizeDoc(doc, p.W, p.H, new Uint8ClampedArray(p.data.buffer), mk.data, ai ? ai.data : null);
+  stretchCrop(b, L0, L, st.smooth ? m.pos : (u) => (u <= b.A ? u : u >= b.B ? u - band + nb : b.A + ((u - b.A) * nb) / band));
   st.lines[b.dir] = st.smooth ? [m.A2, Math.max(m.A2 + STRETCH_MIN_GAP, m.B2)] : [b.A, b.A + nb];
+}
+
+// A cropped photo: the crop grows with the section, and its edges stay on the same spots of the photo.
+// pos: where a spot of the old photo is on the new one.
+function stretchCrop(b, L0, L, pos) {
+  const s0 = b.s, s = state.s, v = b.dir === 'v', ax = v ? 1 : 0;
+  if (s.crop !== 'free' || s0.crop !== 'free' || !s0.cropSize || Math.round(s0.t.r) % 360) return;
+  const at = (u) => (u <= 0 ? u : u >= L0 ? u - L0 + L : pos(u));
+  const old = { W: b.W, H: b.H }, out0 = outSize(old, s0), fs = fitScale(old, out0[0], out0[1], s0);
+  const flip = !v && s0.t.f, key = v ? 'y' : 'x';
+  const mid = s0.t[key] * out0[ax]; // the photo's middle on the page
+  const u0 = flip ? L0 / 2 + mid / fs : L0 / 2 - mid / fs; // the photo spots at the crop's two edges
+  const u1 = flip ? u0 - out0[ax] / fs : u0 + out0[ax] / fs;
+  const n0 = at(u0), n1 = at(u1), len = Math.max(1, Math.abs(n1 - n0) * fs), doc = state.doc;
+  s.cropSize = [...s0.cropSize];
+  s.cropSize[ax] = len / L;
+  s.t[key] = (flip ? n0 - L / 2 : L / 2 - n0) * fs / len;
+  const o = [out0[0], out0[1]];
+  o[ax] = len;
+  s.t.s = fs / Math.min(o[0] / doc.W, o[1] / doc.H);
+  if (s0.cropOrigin) s.cropOrigin = { ...s0.cropOrigin, [key]: s0.cropOrigin[key] + fs * (flip ? L - n0 - (L0 - u0) : n0 - u0) };
 }
 
 // While the Amount slider is dragged, the real stretch (the whole photo, every layer) is too slow
 // to redo on every move. So the picture on screen is copied once and drawn stretched (cheap);
 // letting go of the slider does the real, full-quality stretch once (stretchDragEnd).
+const STRETCH_DRAG_PX = 1600; // long side of that copy
 function stretchDragMove(v) {
   const st = state.stretch, doc = state.doc;
   if (!doc) return;
+  const was = st.amount;
   st.amount = v;
   if (!st.drag) {
     const [a, b] = stretchLines(); // the section as it is on screen now
-    const snap = makeCanvas(view.width, view.height);
-    snap.getContext('2d').drawImage(view, 0, 0);
+    const [ow, oh] = outSize(doc, state.s);
+    flushSubject(true);
+    const k = Math.min(1, STRETCH_DRAG_PX / Math.max(ow, oh));
+    const snap = makeCanvas(Math.max(1, Math.round(ow * k)), Math.max(1, Math.round(oh * k)));
+    const sx = snap.getContext('2d');
+    sx.scale(snap.width / ow, snap.height / oh);
+    liveDraw = true;
+    try { render(sx, doc, state.s, ow, oh, { ghost: true, pxScale: k }); } finally { liveDraw = false; }
     const t = makeCanvas(1, 1).getContext('2d');
-    applySubjectTransform(t, doc, state.s, view.width, view.height);
+    applySubjectTransform(t, doc, state.s, ow, oh);
     t.translate(-doc.W / 2, -doc.H / 2);
     const M = t.getTransform();
     const at = (u) => (st.dir === 'v' ? M.transformPoint(new DOMPoint(doc.W / 2, u)).y : M.transformPoint(new DOMPoint(u, doc.H / 2)).x);
-    const p0 = at(a), p1 = at(b);
-    st.drag = { snap, p0: Math.min(p0, p1), p1: Math.max(p0, p1), cur: b - a };
+    const p0 = at(a), p1 = at(b), band = st.base ? st.base.B - st.base.A : b - a;
+    st.drag = { snap, ow, oh, p0: Math.min(p0, p1), p1: Math.max(p0, p1), cur: b - a, band, nb: Math.max(1, Math.round(band * (1 + was / 100))) };
   }
   if (st.raf) { cancelAnimationFrame(st.raf); st.raf = 0; }
   requestRender();
@@ -4830,55 +4914,68 @@ function stretchDragEnd() {
   stretchApply();
   return true;
 }
-// Draws the copied screen (lines included) with the section stretched by the new amount, scaled to fit.
-function drawStretchDrag(ctx, ow, oh) {
-  const st = state.stretch, d = st.drag;
-  const band0 = st.base ? st.base.B - st.base.A : d.cur;
-  const k = Math.max(1, Math.round(band0 * (1 + st.amount / 100))) / Math.max(1, d.cur);
-  const v = st.dir === 'v', len = v ? oh : ow, other = v ? ow : oh;
+// Draws the copied picture with the section stretched by the new amount. The canvas itself gets the
+// new shape too, as it will after letting go, so there are never empty strips beside the photo.
+let stretchSized = false; // the canvas has its size set by hand
+function drawStretchDrag() {
+  const st = state.stretch, d = st.drag, v = st.dir === 'v', { snap } = d;
+  const len = v ? d.oh : d.ow;
+  const k = Math.max(0.01, 1 + (Math.max(1, Math.round(d.band * (1 + st.amount / 100))) - d.nb) / Math.max(1, d.cur));
   const p0 = clamp(d.p0, 0, len), p1 = clamp(d.p1, p0, len);
   const nb = (p1 - p0) * k, total = len - (p1 - p0) + nb;
-  const sc = Math.min(1, len / total);
-  const off = (len - total * sc) / 2, offO = (other - other * sc) / 2;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, ow, oh);
-  ctx.imageSmoothingQuality = 'low';
-  // [source start, source length, target start, target length] along the stretch direction
-  const parts = [[0, p0, 0, p0], [p0, p1 - p0, p0, nb], [p1, len - p1, p0 + nb, len - p1]];
-  for (const [s0, sl, t0, tl] of parts) {
+  const W = v ? d.ow : total, H = v ? total : d.oh; // the new page
+  const q = (v ? snap.height : snap.width) / len; // page → copy
+  const cw = v ? snap.width : Math.max(1, Math.round(total * q)), ch = v ? Math.max(1, Math.round(total * q)) : snap.height;
+  // same size on screen as the real one will get: fits the space, never bigger than its own pixels
+  const wrap = $('#canvasWrap'), cs = getComputedStyle(wrap);
+  const fit = Math.min(1, (wrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / W,
+    (wrap.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / H);
+  view.width = cw; // also clears it
+  view.height = ch;
+  view.style.width = `${W * fit}px`;
+  view.style.height = `${H * fit}px`;
+  stretchSized = true;
+  const at = [0, Math.round(p0 * q), Math.round((p0 + nb) * q), v ? ch : cw]; // whole pixels: no seams between the parts
+  const from = [0, p0 * q, p1 * q, v ? snap.height : snap.width];
+  for (let i = 0; i < 3; i++) {
+    const s0 = from[i], sl = from[i + 1] - s0, t0 = at[i], tl = at[i + 1] - t0;
     if (sl <= 0 || tl <= 0) continue;
-    if (v) ctx.drawImage(d.snap, 0, s0, ow, sl, offO, off + t0 * sc, ow * sc, tl * sc);
-    else ctx.drawImage(d.snap, s0, 0, sl, oh, off + t0 * sc, offO, tl * sc, oh * sc);
+    if (v) vctx.drawImage(snap, 0, s0, cw, sl, 0, t0, cw, tl);
+    else vctx.drawImage(snap, s0, 0, sl, ch, t0, 0, tl, ch);
   }
-  ctx.restore();
+  drawStretchMarks(vctx, st.dir, d.p0 * q, (d.p0 + (d.p1 - d.p0) * k) * q, [0, v ? cw : ch], cw / (W * fit * vz.z));
 }
 
 // The two lines, the shaded section and the round handles, drawn over the picture.
 function drawStretchLines(ctx, doc, s, ow, oh) {
   const dir = state.stretch.dir;
   const [a, b] = stretchLines();
-  const fs = fitScale(doc, ow, oh, s);
   const r = view.getBoundingClientRect();
-  const px = (r.width ? view.width / r.width : 1) / fs; // one screen pixel, in photo pixels
-  const W = doc.W, H = doc.H;
+  const px = (r.width ? view.width / r.width : 1) / fitScale(doc, ow, oh, s); // one screen pixel, in photo pixels
   ctx.save();
   applySubjectTransform(ctx, doc, s, ow, oh);
-  ctx.translate(-W / 2, -H / 2);
-  ctx.fillStyle = 'rgba(255, 214, 120, 0.18)';
-  if (dir === 'v') ctx.fillRect(0, a, W, b - a); else ctx.fillRect(a, 0, b - a, H);
+  ctx.translate(-doc.W / 2, -doc.H / 2);
+  drawStretchMarks(ctx, dir, a, b, [0, dir === 'v' ? doc.W : doc.H], px, stretchSeen(dir === 'v' ? 'h' : 'v'));
+  ctx.restore();
+}
+// a, b: the lines; side: how far they reach; seen: the part in sight (the handles sit in its middle); px: one screen pixel.
+function drawStretchMarks(ctx, dir, a, b, side, px, seen = side) {
+  const [e0, e1] = side, c = (seen[0] + seen[1]) / 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 214, 120, 0.28)';
+  if (dir === 'v') ctx.fillRect(e0, a, e1 - e0, b - a); else ctx.fillRect(a, e0, b - a, e1 - e0);
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 2 * px;
   ctx.shadowColor = 'rgba(0,0,0,.55)';
   ctx.shadowBlur = 4 * px;
   for (const v of [a, b]) {
     ctx.beginPath();
-    if (dir === 'v') { ctx.moveTo(0, v); ctx.lineTo(W, v); } else { ctx.moveTo(v, 0); ctx.lineTo(v, H); }
+    if (dir === 'v') { ctx.moveTo(e0, v); ctx.lineTo(e1, v); } else { ctx.moveTo(v, e0); ctx.lineTo(v, e1); }
     ctx.stroke();
   }
   const R = 13 * px;
   [a, b].forEach((v, i) => {
-    const cx = dir === 'v' ? W / 2 : v, cy = dir === 'v' ? v : H / 2;
+    const cx = dir === 'v' ? c : v, cy = dir === 'v' ? v : c;
     ctx.shadowBlur = 6 * px;
     ctx.fillStyle = '#fff';
     ctx.beginPath();
@@ -5234,10 +5331,10 @@ function toCanvasPoint(e) {
   const r = view.getBoundingClientRect();
   return { x: ((e.clientX - r.left) * view.width) / r.width, y: ((e.clientY - r.top) * view.height) / r.height, k: view.width / r.width };
 }
-function toImagePoint(p) {
+function toImagePoint(p, ow = view.width, oh = view.height) {
   const doc = state.doc, t = state.s.t;
-  const fs = fitScale(doc, view.width, view.height, state.s);
-  const dx = p.x - t.x * view.width, dy = p.y - t.y * view.height;
+  const fs = fitScale(doc, ow, oh, state.s);
+  const dx = p.x - t.x * ow, dy = p.y - t.y * oh;
   const a = (-t.r * Math.PI) / 180;
   const rx = dx * Math.cos(a) - dy * Math.sin(a);
   const ry = dx * Math.sin(a) + dy * Math.cos(a);
