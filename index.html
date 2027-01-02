@@ -174,13 +174,6 @@
           <label class="photoSlider" data-tools="stretch"><span>Amount</span><input type="range" id="stretchAmt" min="-25" max="40" step="0.5" value="0" data-unit="%" aria-label="Stretch amount"><output></output></label>
         </div>
 
-        <div class="zoombar" id="zoombar" hidden>
-          <button id="peekBtn" class="zbIcon" title="Hold to see before, let go to see after" aria-label="Hold to see before, let go to see after" disabled><svg class="ico"><use href="#i-eye"/></svg></button>
-          <span class="zbSep"></span>
-          <button id="zoomOut" title="Zoom out (−)">−</button>
-          <button id="zoomIn" title="Zoom in (+)">+</button>
-        </div>
-
         <div class="busy" id="busy" hidden>
           <div class="busyCard">
             <div class="busyRow"><div class="spinner"></div><div id="busyText">Working…</div><span class="firstBadge" id="busyFirst" title="First-time download. Next time it is instant." hidden><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13.5h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>1st time</span></div>
@@ -930,7 +923,8 @@
       <li><kbd>V</kbd> Move · <kbd>E</kbd> Erase · <kbd>C</kbd> Spot fix · <kbd>R</kbd> Restore · <kbd>W</kbd> Reshape · <kbd>U</kbd> Retouch</li>
       <li><kbd>S</kbd> Switch between brush and click to select · <kbd>Enter</kbd> Apply the selection · <kbd>Esc</kbd> Clear it</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> Undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> Redo</li>
-      <li>Right-click (or press and hold on a phone), then slide left/right: brush size</li>
+      <li>Press and hold on the photo: see it before your changes</li>
+      <li>Right-click, then slide left/right: brush size</li>
       <li><kbd>[</kbd> <kbd>]</kbd> Brush size ·<kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> Zoom</li>
       <li>Hold <kbd>Space</kbd> and drag to move around when zoomed in</li>
     </ul>

@@ -1,7 +1,7 @@
 // Background helper: does the Adjust sliders' photo math away from the page, so a finger on a slider
 // or a scrolling panel never has to wait for it. app.js starts a few: some share the small preview while a
 // slider moves, one does the full-size photo afterwards (sent in strips).
-import { adjustPixels, makeColorEdit, lumBlur } from './adjust-core.js?v=85';
+import { adjustPixels, makeColorEdit, lumBlur } from './adjust-core.js?v=86';
 
 const slots = new Map(); // small photos kept here between slider steps
 let ccKey = null, ccEdit = null; // the color change remembers its results, so keep it while it stays the same

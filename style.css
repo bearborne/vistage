@@ -226,10 +226,9 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 .emptyCard h1 { margin: 0 0 6px; font-family: var(--display); font-size: 24px; color: var(--gold); letter-spacing: .04em; }
 .emptyCard p { margin: 0 0 18px; color: var(--muted); }
 
-.canvasWrap, .photoSliders {
-  /* a long press on a phone changes the brush size: stop the phone's own select / copy pop-up */
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-}
+/* holding a finger down never selects text or opens the phone's own copy pop-up; text boxes still work */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .canvasWrap {
   position: absolute; inset: 0; padding: 24px; touch-action: none; overscroll-behavior: none;
   display: flex; align-items: center; justify-content: center;
@@ -254,7 +253,7 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
   border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6);
   transform: translate(-50%, -50%);
 }
-/* Right-click or press-and-hold on a brush tool: slide left/right to change the size */
+/* Right-click on a brush tool: slide left/right to change the size */
 .sizePop { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 5; }
 .sizePop[hidden] { display: none; }
 .sizePopRing {
@@ -295,19 +294,6 @@ kbd { background: var(--surface); border: 1px solid var(--line-strong); border-b
 #closePhotoBtn:hover { color: #ff8a80; }
 #closePhotoBtn[hidden] { display: none; }
 .viewbar .obtn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-
-.zoombar {
-  position: absolute; right: 14px; bottom: 14px; z-index: 2;
-  display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius);
-  box-shadow: var(--shadow); padding: 3px;
-}
-.zoombar button { border: 0; background: none; height: 30px; min-width: 30px; border-radius: 6px; cursor: pointer; font-size: 16px; }
-.zoombar button:hover { background: var(--surface-2); }
-.zoombar .zbIcon { display: inline-flex; align-items: center; justify-content: center; color: inherit; }
-.zoombar .zbIcon .ico { width: 18px; height: 18px; }
-.zoombar .zbIcon:disabled { opacity: .4; cursor: default; }
-.zoombar .zbIcon.active { background: var(--accent-soft); color: var(--accent); }
-.zbSep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
 
 .busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(var(--shade-rgb), .7); backdrop-filter: blur(2px); z-index: 5; padding: 20px; }
 .busyCard { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 14px; display: grid; gap: 8px; width: max-content; max-width: 100%; }
@@ -608,7 +594,6 @@ dialog .hint { margin-top: 12px; }
   .railSep { width: 1px; height: auto; margin: 6px 2px; }
   .panel { border-right: 0; overflow-y: auto; overscroll-behavior: contain; }
   .workspace.noside { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 0 auto; }
-  .zoombar { right: 10px; bottom: 10px; }
   /* iPhone home-screen app: fill the strip under the home bar line instead of leaving it blank.
      The bottom row's background reaches the screen edge; its buttons stay above the home bar. */
   .topbar { padding-top: env(safe-area-inset-top); }
@@ -785,8 +770,7 @@ input[type="range"].ccTrack::-moz-range-thumb { background: #f3ead8; box-shadow:
   .viewbar .miniSeg button { padding: 3px 6px; font-size: 11px; }
   .viewbar .ico.sm, .viewbar .miniSeg .ico.sm { width: 12px; height: 12px; }
   .viewbar .sizeBtn { width: 26px; height: 26px; font-size: 10px; }
-  /* the zoom bar is wide here: the slider gets its own line above it */
-  .photoSliders { left: 10px; bottom: 54px; transform: none; width: auto; right: 10px; min-width: 0; }
+  .photoSliders { left: 10px; bottom: 10px; transform: none; width: auto; right: 10px; min-width: 0; }
   .photoSlider { height: 34px; padding: 0 10px; gap: 8px; font-size: 11px; }
   .photoSlider output { min-width: 38px; font-size: 11px; }
 }

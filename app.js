@@ -1,6 +1,6 @@
 // Vistage — everything runs in the browser. No photo ever leaves the device.
 
-import { defaultAdjust, clamp, cl01, blurFloat, hexRgb, rgbToHsl, hslToRgb, makeColorEdit, brightPass, adjustPixels, lumBlur, blurReach } from './adjust-core.js?v=85';
+import { defaultAdjust, clamp, cl01, blurFloat, hexRgb, rgbToHsl, hslToRgb, makeColorEdit, brightPass, adjustPixels, lumBlur, blurReach } from './adjust-core.js?v=86';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -50,7 +50,7 @@ const state = {
   doc: null,
   s: defaultSettings(),
   tool: 'view', // 'view' = neutral: drag pans and pinch zooms the view; the photo only moves once Move is picked
-  peek: false, // true while the "hold to see the original" button is held
+  peek: false, // true while the photo is held down to see the original
   // size = the brush in use; sizes = what each brush tool last used (Erase, Restore, Fill in)
   brush: { size: 40, sizes: { erase: 40, restore: 40, heal: 40 }, soft: 50, smart: false, tolerance: 30 },
   // Reshape tool: 'refine' = small, sharp pushes; 'reshape' = big, smooth pushes; 'shift' = push
@@ -663,7 +663,7 @@ for (const t of ['touchstart', 'touchend', 'touchcancel']) window.addEventListen
 
 function helper(kind) {
   if (helpers[kind]) return helpers[kind];
-  const w = new Worker('adjust-worker.js?v=85', { type: 'module' });
+  const w = new Worker('adjust-worker.js?v=86', { type: 'module' });
   w.onmessage = ({ data }) => { const done = helpWaits.get(data.id); helpWaits.delete(data.id); done?.(data.out); };
   w.onerror = (e) => {
     // no helper (old browser, or it could not load): the page does the work itself, as before
@@ -2426,12 +2426,10 @@ async function openFile(file) {
     $('#canvasWrap').hidden = false;
     $('#optionsbar').hidden = false;
     $('#viewbar').hidden = false;
-    $('#zoombar').hidden = false;
     $('#closePhotoBtn').hidden = false;
     $('#photoSliders').hidden = false;
     $('#downloadBtn2').disabled = false;
     $('#rasterizeBtn').disabled = false;
-    $('#peekBtn').disabled = false;
     $('#downloadBtn').disabled = false;
     syncUI();
     requestRender();
@@ -2527,13 +2525,11 @@ function closePhoto() {
   $('#canvasWrap').hidden = true;
   $('#optionsbar').hidden = true;
   $('#viewbar').hidden = true;
-  $('#zoombar').hidden = true;
   $('#closePhotoBtn').hidden = true;
   $('#photoSliders').hidden = true;
   $('#downloadBtn2').disabled = true;
   $('#rasterizeBtn').disabled = true;
   state.rasterUndo = null;
-  $('#peekBtn').disabled = true;
   state.peek = false;
   $('#downloadBtn').disabled = true;
   $('#empty').hidden = false;
@@ -5008,7 +5004,7 @@ function stretchLineStart(ip) {
     gesture = { type: 'stretchLine', which: 'both', from: v, start: [a, b] };
     return;
   }
-  gesture = { type: 'stretchLine', which: Math.abs(v - a) <= Math.abs(v - b) ? 0 : 1 };
+  gesture = { type: 'stretchLine', which: Math.abs(v - a) <= Math.abs(v - b) ? 0 : 1, start: [a, b] };
   stretchLineMove(ip);
 }
 
@@ -5264,7 +5260,7 @@ async function runBatch(files = batchFiles, picked = null) {
 const pointers = new Map();
 let gesture = null;
 
-// ---- quick size change: right-click (mouse) or press and hold (touch), then slide left/right
+// ---- quick size change: right-click (mouse), then slide left/right
 const hasBrushSize = () => !!state.doc && (isBrushTool() || state.tool === 'warp' || state.tool === 'retouch');
 function showSizePop(g, text) {
   const pop = $('#sizePop'), size = curBrushSize();
@@ -5277,20 +5273,13 @@ function showSizePop(g, text) {
   // label above the circle, or below it when there is no room at the top
   label.style.top = g.py - size / 2 - 44 < 0 ? `${size / 2 + 10}px` : `${-size / 2 - 40}px`;
 }
-function startSizeGesture(x, y, lift = false) {
+function startSizeGesture(x, y) {
   const wr = $('#canvasWrap').getBoundingClientRect();
   $('#brushCursor').hidden = true;
-  // on a phone the finger would hide the circle, so it sits just above the finger
-  gesture = { type: 'size', x0: x, size0: curBrushSize(), px: x - wr.left, fy: y - wr.top, lift };
-  placeSizeGesture(gesture);
+  gesture = { type: 'size', x0: x, size0: curBrushSize(), px: x - wr.left, py: y - wr.top };
   showSizePop(gesture);
 }
-function placeSizeGesture(g) {
-  const half = curBrushSize() / 2;
-  if (!g.lift) g.py = g.fy;
-  else g.py = g.fy - half - 50 - half >= 0 ? g.fy - half - 50 : g.fy + half + 50; // no room above: below
-}
-// Stop a stroke that just started and put the photo back (used when a press turns into a pinch or a size change).
+// Stop a stroke that just started and put the photo back (used when a press turns into a pinch or a hold).
 function cancelPaint() {
   if (!gesture) return;
   if (gesture.type === 'stroke' && gesture.outline) {
@@ -5308,15 +5297,32 @@ function cancelPaint() {
   gesture = null;
   requestRender();
 }
+// Press and hold on the photo: see it as it was opened; let go to see the result again.
 let longPress = null;
+function setPeek(on) {
+  if (state.peek === on) return;
+  state.peek = on;
+  requestRender();
+}
+// Presses that do their work while held still keep doing it instead.
+const canPeek = (g) => !!g && ['pan', 'move', 'select', 'crop', 'stroke', 'heal', 'warp', 'retouch', 'text', 'stretchLine'].includes(g.type)
+  && !(g.type === 'warp' && WARP_HOLD.has(g.mode));
 function armLongPress(e) {
-  const lp = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  const lp = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: { ...state.s.t } };
   lp.t = setTimeout(() => {
     if (longPress !== lp) return;
     longPress = null;
-    if (pointers.size !== 1 || !pointers.has(lp.id)) return;
+    const g = gesture;
+    if (pointers.size !== 1 || !pointers.has(lp.id) || !canPeek(g)) return;
+    // the press was not an edit after all: put back the little it changed
+    if (g.type === 'move') state.s.t = lp.t0;
+    if (g.type === 'crop') state.cropBox = g.box0;
+    if (g.type === 'stretchLine') [stretchLines()[0], stretchLines()[1]] = g.start;
+    if (g.type === 'text' && selText()) Object.assign(selText(), g.at0);
     cancelPaint();
-    startSizeGesture(lp.x, lp.y, true);
+    gesture = { type: 'peek' };
+    $('#brushCursor').hidden = true;
+    setPeek(true);
     if (navigator.vibrate) navigator.vibrate(15);
   }, 450);
   longPress = lp;
@@ -5525,9 +5531,6 @@ function resetViewZoom() {
 }
 
 function setupPointer() {
-  $('#zoomIn').addEventListener('click', () => zoomBy(1.5));
-  $('#zoomOut').addEventListener('click', () => zoomBy(1 / 1.5));
-
   // Hold Space and drag to move around while zoomed in.
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !(e.target instanceof Element && e.target.matches('input, textarea, select, button')) && state.doc) {
@@ -5590,6 +5593,7 @@ function setupPointer() {
     try { view.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     clearLongPress();
+    setPeek(false);
     const p = toCanvasPoint(e);
     if (pointers.size === 2 && state.tool === 'move') {
       gesture = { type: 'pinch', start: pinchInfo(), t0: { ...state.s.t } };
@@ -5611,7 +5615,7 @@ function setupPointer() {
       startSizeGesture(e.clientX, e.clientY);
       return;
     }
-    if (e.pointerType === 'touch' && hasBrushSize()) armLongPress(e); // press and hold: change the size
+    if (e.button === 0 && !spaceHeld) armLongPress(e); // press and hold: see the original
     if (spaceHeld || e.button === 1) {
       gesture = { type: 'pan', lastX: e.clientX, lastY: e.clientY };
       return;
@@ -5655,7 +5659,7 @@ function setupPointer() {
       const i = textHit(p);
       if (i >= 0) {
         state.textSel = i;
-        gesture = { type: 'text', last: p };
+        gesture = { type: 'text', last: p, at0: { x: selText().x, y: selText().y } };
         syncUI();
         requestRender();
       } else addText(clamp(p.x / view.width, 0, 1), clamp(p.y / view.height, 0, 1));
@@ -5730,15 +5734,14 @@ function setupPointer() {
   });
 
   view.addEventListener('pointermove', (e) => {
-    if (gesture?.type !== 'size') updateBrushCursor(e);
+    if (gesture?.type !== 'size' && gesture?.type !== 'peek') updateBrushCursor(e);
     if (!gesture && state.doc) hoverCursor(toCanvasPoint(e));
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (longPress && longPress.id === e.pointerId && Math.hypot(e.clientX - longPress.x, e.clientY - longPress.y) > 10) clearLongPress();
-    if (!gesture) return;
+    if (!gesture || gesture.type === 'peek') return;
     if (gesture.type === 'size') {
       setBrushSize(gesture.size0 + (e.clientX - gesture.x0));
-      placeSizeGesture(gesture);
       showSizePop(gesture);
       return;
     }
@@ -5814,6 +5817,11 @@ function setupPointer() {
   const end = (e) => {
     pointers.delete(e.pointerId);
     if (longPress && longPress.id === e.pointerId) clearLongPress();
+    if (gesture && gesture.type === 'peek') {
+      gesture = null;
+      setPeek(false);
+      return;
+    }
     if (gesture && gesture.type === 'size') {
       if (pointers.size === 0) {
         $('#sizePop').hidden = true;
@@ -5852,6 +5860,10 @@ function setupPointer() {
   view.addEventListener('pointercancel', end);
   view.addEventListener('pointerleave', () => ($('#brushCursor').hidden = true));
   view.addEventListener('contextmenu', (e) => { if (isSelecting() || hasBrushSize()) e.preventDefault(); });
+  // Phones: a long press never opens the phone's own select / copy menu, except in text boxes.
+  document.addEventListener('contextmenu', (e) => {
+    if (e.pointerType === 'touch' && !(e.target instanceof Element && e.target.matches('input, textarea'))) e.preventDefault();
+  });
 
   view.addEventListener('wheel', (e) => {
     if (!state.doc) return;
@@ -7270,28 +7282,6 @@ $('#undoBtn').addEventListener('click', undo);
 $('#redoBtn').addEventListener('click', redo);
 $('#closePhotoBtn').addEventListener('click', closePhoto);
 $('#rasterizeBtn').addEventListener('click', rasterize);
-// Hold to see the whole original photo; let go to see the result again.
-{
-  const btn = $('#peekBtn');
-  const setPeek = (on) => {
-    if (state.peek === on) return;
-    state.peek = on;
-    btn.classList.toggle('active', on);
-    requestRender();
-  };
-  btn.addEventListener('pointerdown', (e) => {
-    if (btn.disabled || !state.doc) return;
-    e.preventDefault();
-    try { btn.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-    setPeek(true);
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, () => setPeek(false));
-  btn.addEventListener('contextmenu', (e) => e.preventDefault()); // long press on phones
-  btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setPeek(true); } });
-  btn.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') setPeek(false); });
-  btn.addEventListener('blur', () => setPeek(false));
-}
-
 setupPanel();
 setupSculpt();
 setupPointer();
